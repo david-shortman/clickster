@@ -356,6 +356,12 @@ function renderState(state) {
       !state.stoppedByReload || state.enabled || !hasTargets
     );
 
+  // Measured in December 2026 (PLAN.md): Chrome wakes a hidden tab only once a
+  // minute after a while. Firefox kept full pace, so it isn't said there.
+  document
+    .getElementById("background-note")
+    .classList.toggle("hidden", !isChrome || !state.enabled);
+
   // Reflect the stored default rate, but don't clobber the field mid-edit.
   if (
     state.defaultIntervalSeconds != null &&

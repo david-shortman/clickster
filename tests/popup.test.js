@@ -82,6 +82,34 @@ describe("clickster popup", () => {
     expect(hidden("empty-state")).toBe(true);
   });
 
+  it("warns about background tabs while running, in Chrome only", () => {
+    emitState({ enabled: true, targets: [makeTarget()] });
+    expect(hidden("background-note")).toBe(true);
+
+    let listener;
+    delete window.browser;
+    globalThis.chrome = {
+      runtime: {
+        lastError: null,
+        sendMessage: vi.fn(),
+        onMessage: { addListener: (l) => (listener = l) },
+      },
+      tabs: { query: vi.fn(), sendMessage: vi.fn() },
+    };
+    try {
+      document.body.innerHTML = readPopupHtml();
+      loadScript("popup/popup.js");
+      const emit = (enabled) =>
+        listener({ clicksterState: { enabled, targets: [makeTarget()] } });
+      emit(true);
+      expect(hidden("background-note")).toBe(false);
+      emit(false);
+      expect(hidden("background-note")).toBe(true);
+    } finally {
+      delete globalThis.chrome;
+    }
+  });
+
   it("says why it stopped after a reload", () => {
     emitState({ enabled: false, stoppedByReload: true, targets: [makeTarget()] });
     expect(hidden("reload-note")).toBe(false);

@@ -28,10 +28,10 @@ Firefox on every pull request. `npm run test:safari` runs the main flow in Safar
 | "Next" in a course | Clicked while disabled | Passes: waits until enabled |
 | "Load more", button rebuilt by the page | Clicked the wrong thing | Passes |
 | "Load more" inside a web component | Counted clicks that did nothing | Passes |
-| Bulk delete with confirm | Stuck when each row has its own id | Passes on plain lists only; not counted as a pass until Release 2 |
+| Bulk delete with confirm | Stuck when each row has its own id | Passes, including rows with their own ids (Release 2, not yet released) |
 | Sparing sore hands | Unknown | Unknown: nobody has tried it for this |
 
-**Score today: 5 of 6.** These are test pages, not real sites, so the chore log
+**Score: 5 of 6 in 2.1.0, 6 of 6 on the Release 2 branch.** These are test pages, not real sites, so the chore log
 and reports matter too.
 
 ## Problems to fix
@@ -51,13 +51,20 @@ and reports matter too.
    target is gone". Also added the "Report a page that didn't work" link.
 6. Turn the use-case page into tests that run in Chrome and Firefox.
 
-**Release 2: works on more pages (target January 25).**
+**Release 2: works on more pages (target January 25).** Items 7 to 9 built
+December 28; not yet released. Also fixes a 2.1.0 bug: with two rows left, each
+with its own id, it went on to delete the second one unasked.
 
 7. Bulk lists where each row has its own id: offer "the first one like this".
 8. After a reload without all-sites access, the popup probably looks empty even
    though targets are saved (from reading the code; confirm first).
 9. Background tabs: browsers slow them down. Measure it, then say so in the
    popup if it matters.
+   Measured with 5 s, 1 s, 0.1 s and 0.01 s targets in a hidden tab for 7
+   minutes. Firefox kept full pace, up to about 50 clicks a second. Chrome did
+   the same for about a minute, then woke once a minute and fired up to 50 owed
+   clicks together, so the popup says so there. Safari's engine kept pace for 4
+   minutes and then stopped reporting; not checked in Safari itself.
 10. Sequences across frames: only if someone asks.
 
 **Being found (alongside Release 1).**
