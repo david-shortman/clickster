@@ -308,6 +308,37 @@ describe("clickster popup", () => {
     expect(document.querySelector(".target")).toBe(firstRow); // same node, updated
     expect(firstRow.querySelector(".count").textContent).toContain("12");
   });
+
+  it("says why a target isn't being clicked", () => {
+    emitState({
+      enabled: true,
+      targets: [
+        makeTarget({ id: 1, status: "missing" }),
+        makeTarget({ id: 2, status: "blocked" }),
+      ],
+    });
+    const text = [...document.querySelectorAll(".countdown")].map((e) => e.textContent);
+    expect(text).toEqual(["not found on this page", "covered by something"]);
+  });
+
+  it("offers a sequence with two targets, numbers the steps and reorders", async () => {
+    emitState({ enabled: false, targets: [makeTarget({ id: 1 })] });
+    expect(hidden("sequence-row")).toBe(true);
+    const targets = [makeTarget({ id: 1 }), makeTarget({ id: 2 })];
+    emitState({ enabled: false, targets });
+    expect(hidden("sequence-row")).toBe(false);
+    document.getElementById("sequence-toggle").click();
+    await flushMicrotasks();
+    expect(browser.tabs.sendMessage).toHaveBeenCalledWith(TAB_ID, { setSequence: true });
+
+    emitState({ enabled: false, sequence: true, targets });
+    expect([...document.querySelectorAll(".step")].map((e) => e.textContent)).toEqual(["1", "2"]);
+    document.querySelectorAll(".up-btn")[1].click();
+    await flushMicrotasks();
+    expect(browser.tabs.sendMessage).toHaveBeenCalledWith(TAB_ID, {
+      moveTarget: { id: 2, delta: -1 },
+    });
+  });
 });
 
 describe("clickster popup e2e hook", () => {

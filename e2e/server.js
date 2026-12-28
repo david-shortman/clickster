@@ -8,7 +8,7 @@ const fixturesDir = resolve(
   "fixtures"
 );
 
-export const FIXTURE_PORT = 8907;
+export const FIXTURE_PORT = Number(process.env.FIXTURE_PORT) || (process.env.BROWSER === "chrome" ? 8908 : 8907);
 
 export function startFixtureServer() {
   const server = createServer(async (req, res) => {

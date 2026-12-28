@@ -12,10 +12,14 @@
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// Files copied into each build. The narrow (store) builds also ship the
-// background worker; the broad builds don't need it.
-export const DEV_FILES = ["clickster.js", "popup", "icons", "LICENSE"];
-export const STORE_FILES = [...DEV_FILES, "background.js"];
+// Files copied into each build.
+export const FILES = [
+  "clickster.js",
+  "background.js",
+  "popup",
+  "icons",
+  "LICENSE",
+];
 
 // A match pattern (host permission) vs an API permission like "storage".
 const isHostPermission = (p) => p.includes("://") || p === "<all_urls>";
@@ -34,6 +38,8 @@ export function chromeBroad(mv2) {
     action: mv2.browser_action,
     permissions: mv2.permissions.filter((p) => !isHostPermission(p)),
     host_permissions: mv2.permissions.filter(isHostPermission),
+    commands: mv2.commands,
+    background: { service_worker: "background.js" },
   };
 }
 
@@ -48,19 +54,19 @@ export function chromeNarrow(mv2) {
     action: mv2.browser_action,
     permissions: ["activeTab", "scripting", "storage"],
     optional_host_permissions: ["*://*/*"],
+    commands: mv2.commands,
     background: { service_worker: "background.js" },
   };
 }
 
 // Firefox MV2, narrowed (AMO upload). Keeps gecko id/browser_action; swaps the
-// required <all_urls> for activeTab + an optional all-sites grant and adds the
-// persistent background page that injects/registers on demand.
+// required <all_urls> for activeTab + an optional all-sites grant. The
+// persistent background page then injects/registers on demand.
 export function firefoxNarrow(mv2) {
   const manifest = {
     ...mv2,
     permissions: ["activeTab", "storage"],
     optional_permissions: ["*://*/*"],
-    background: { scripts: ["background.js"], persistent: true },
     browser_specific_settings: {
       ...mv2.browser_specific_settings,
       gecko: {
@@ -73,6 +79,15 @@ export function firefoxNarrow(mv2) {
   };
   delete manifest.content_scripts;
   return manifest;
+}
+
+// Safari (Xcode project). Same shape as the Chrome store build: Safari runs MV3
+// workers and has its own per-site permission prompts.
+export function safari(mv2) {
+  return {
+    ...chromeNarrow(mv2),
+    browser_specific_settings: { safari: { strict_min_version: "16.4" } },
+  };
 }
 
 export function stageDir(root, dir, manifest, files) {

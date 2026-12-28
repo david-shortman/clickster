@@ -152,6 +152,40 @@
     padding: 3px;
     font-size: 12px;
   }
+  .setting-row + .setting-row {
+    margin-top: 8px;
+  }
+  #shortcut {
+    font-family: "Courier New", Courier, monospace;
+    color: #f4f0ff;
+  }
+  #sequence-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: #cfc8f5;
+    margin: 0 2px 8px;
+    cursor: pointer;
+  }
+  #sequence-row.hidden {
+    display: none;
+  }
+  .step {
+    flex: none;
+    min-width: 18px;
+    height: 18px;
+    line-height: 18px;
+    border-radius: 9px;
+    background: #2c90fc;
+    color: #fff;
+    font-size: 11px;
+    font-weight: bold;
+    text-align: center;
+  }
+  .problem {
+    color: #fec837;
+  }
   .hidden {
     display: none;
   }
@@ -170,11 +204,20 @@
       <span>Default click rate</span>
       <span><input id="default-interval" type="number" min="0.01" step="any" /> s</span>
     </div>
+    <div id="shortcut-row" class="setting-row hidden">
+      <span>Start/stop shortcut</span>
+      <span id="shortcut"></span>
+    </div>
   </div>
 
   <div id="empty-state">
     <button id="select-element-btn" class="primary">Select an element</button>
   </div>
+
+  <label id="sequence-row" class="hidden">
+    <input id="sequence-toggle" type="checkbox" />
+    <span>Click in order, one at a time</span>
+  </label>
 
   <div id="targets-list"></div>
 

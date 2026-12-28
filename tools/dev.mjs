@@ -43,6 +43,7 @@ server.listen(PORT, () => {
   const watched = [
     "manifest.json",
     "clickster.js",
+    "background.js",
     "popup/popup.html",
     "popup/popup.js",
   ];

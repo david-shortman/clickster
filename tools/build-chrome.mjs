@@ -8,8 +8,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  DEV_FILES,
-  STORE_FILES,
+  FILES,
   chromeBroad,
   chromeNarrow,
   stageDir,
@@ -30,12 +29,12 @@ stageDir(
   root,
   join(root, "dist", "chrome"),
   { ...chromeBroad(mv2), key: CHROME_KEY },
-  DEV_FILES
+  FILES
 );
 
 // Store NARROW build WITHOUT key — what you upload to the Chrome Web Store.
 const storeDir = join(root, "dist", "chrome-store");
-stageDir(root, storeDir, chromeNarrow(mv2), STORE_FILES);
+stageDir(root, storeDir, chromeNarrow(mv2), FILES);
 execSync(
   `cd '${storeDir}' && rm -f ../clickster-chrome.zip && zip -rq ../clickster-chrome.zip .`
 );

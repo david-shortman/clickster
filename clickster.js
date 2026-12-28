@@ -13,6 +13,14 @@ const FLASH_MIN_MS = 150;
 // Safety cap on catch-up clicks per tick (e.g. after a backgrounded tab), so a
 // large backlog can't fire as one huge burst.
 const MAX_CLICKS_PER_TICK = 50;
+// How often to look again for a target that isn't on the page. Cheaper than
+// running a selector query on every tick.
+const MISSING_RETRY_MS = 250;
+// How long a target must be missing or covered before the badge flags it, so a
+// quick re-render doesn't flicker. Sequences wait on purpose (step 2 is often a
+// dialog that step 1 opens), so they get longer.
+const PROBLEM_AFTER_MS = 1000;
+const SEQUENCE_PROBLEM_AFTER_MS = 5000;
 
 // localStorage access throws in sandboxed iframes (course-ware SCORM players,
 // etc.), which would crash the whole content script on load now that it runs in
@@ -40,7 +48,13 @@ function lsSet(key, value) {
 // never touches the host page's storage. localStorage is read only once, to
 // migrate legacy data.
 const DEFAULT_KEY = "defaultIntervalMs";
-const SITE_KEY = "site:" + location.origin;
+const ORIGIN_KEY = "site:" + location.origin;
+// Iframes keep their own record. Sharing the origin's record with the top page
+// made same-origin frames overwrite each other's targets.
+const isTopFrame = window.top === window;
+const SITE_KEY = isTopFrame
+  ? ORIGIN_KEY
+  : "frame:" + location.origin + location.pathname;
 
 function storageGet(keys) {
   try {
@@ -93,8 +107,15 @@ function setClicksterEnabled(enabled) {
 let defaultIntervalMs = DEFAULT_INTERVAL_MS;
 
 // Each entry: { id, selector, label, ref, intervalMs, clickCount,
-//               lastClickedAt, paused, originalBorder, ... }
+//               lastClickedAt, paused, missingSince, blockedSince, ... }
+// `ref` is null while the element isn't on the page.
 let targets = [];
+
+// Sequence mode: click targets one at a time, in list order, then loop. Each
+// target's interval is the wait before its click.
+let sequenceEnabled = false;
+let sequenceCurrentId = null;
+let sequenceSince = 0;
 let tickerId = null;
 let isSelectionModeEnabled = false;
 let lastHoveredElement, lastHoveredElementBorder, shouldNextClickSelectAnElement;
@@ -247,7 +268,7 @@ document.addEventListener("mousemove", (event) => {
 });
 document.addEventListener("mouseup", () => {
   if (draggingTarget) {
-    persistTargets();
+    persistSite();
     draggingTarget = null;
   }
 });
@@ -333,19 +354,22 @@ function labelFor(element) {
   return element.tagName ? element.tagName.toLowerCase() : "element";
 }
 
-// Write this origin's state (enabled flag, targets, toast preference) under its
-// per-origin key. Named persistTargets for its many callers; it saves the whole
-// site record.
-function persistTargets() {
-  persistSite();
-}
+// Write this page's state (enabled flag, targets, sequence position, toast
+// preference) under its storage key.
 function persistSite() {
+  reportStatus();
   storageSet({
     [SITE_KEY]: {
       enabled: clicksterEnabled,
       hideResumeToast: hideResumeToast,
+      sequence: sequenceEnabled,
+      sequenceIndex: Math.max(
+        0,
+        targets.findIndex((t) => t.id === sequenceCurrentId)
+      ),
       targets: targets.map((t) => ({
         selector: t.selector,
+        label: t.label,
         intervalMs: t.intervalMs,
         paused: t.paused,
         offsetX: t.offsetX,
@@ -374,14 +398,15 @@ function offsetWithin(element, point) {
 
 function addTarget(element, options) {
   options = options || {};
-  if (!element) return;
+  // A restored target may not be on the page (yet); it's kept and looked for.
+  if (!element && !options.selector) return;
 
   let offsetX = 0.5;
   let offsetY = 0.5;
   if (typeof options.offsetX === "number") {
     offsetX = options.offsetX;
     offsetY = options.offsetY;
-  } else if (options.point) {
+  } else if (element && options.point) {
     const offset = offsetWithin(element, options.point);
     offsetX = offset.x;
     offsetY = offset.y;
@@ -393,6 +418,7 @@ function addTarget(element, options) {
     targets.some(
       (t) =>
         t.ref === element &&
+        (element || t.selector === options.selector) &&
         Math.abs(t.offsetX - offsetX) < 0.02 &&
         Math.abs(t.offsetY - offsetY) < 0.02
     )
@@ -403,7 +429,7 @@ function addTarget(element, options) {
   const target = {
     id: getNextId(),
     selector: options.selector || cssPathFor(element),
-    label: labelFor(element),
+    label: element ? labelFor(element) : options.label || options.selector,
     ref: element,
     intervalMs: options.intervalMs || defaultIntervalMs,
     clickCount: 0,
@@ -411,11 +437,15 @@ function addTarget(element, options) {
     paused: !!options.paused,
     offsetX,
     offsetY,
-    crosshair: isCrosshairTarget(element),
+    crosshair: !!element && isCrosshairTarget(element),
     markerEl: null,
-    originalBoxShadow: element.style.boxShadow,
+    originalBoxShadow: element ? element.style.boxShadow : "",
+    missingSince: element ? null : Date.now(),
+    lastLookedAt: 0,
+    blockedSince: null,
   };
   targets.push(target);
+  if (!element) return;
   displayAsSelected(target);
   if (target.crosshair) activeCrosshair = target;
 }
@@ -425,8 +455,13 @@ function removeTarget(id) {
   if (index === -1) return;
   const [removed] = targets.splice(index, 1);
   if (removed === activeCrosshair) activeCrosshair = null;
+  if (removed.id === sequenceCurrentId) {
+    // The step that took its place is next (or the first, at the end).
+    const next = targets[index] || targets[0];
+    setSequenceStep(next ? next.id : null);
+  }
   restoreHighlight(removed);
-  persistTargets();
+  persistSite();
   if (targets.length === 0) {
     setClicksterEnabled(false);
     stopClicking();
@@ -439,7 +474,7 @@ function setTargetInterval(id, seconds) {
   const value = Number(seconds);
   if (!isFinite(value) || value <= 0) return;
   target.intervalMs = value * 1000;
-  persistTargets();
+  persistSite();
 }
 
 // The default rate applied to newly selected targets, set from the popup's
@@ -458,7 +493,32 @@ function setTargetPaused(id, paused) {
   if (!target.paused) {
     target.lastClickedAt = Date.now();
   }
-  persistTargets();
+  persistSite();
+}
+
+function setSequenceStep(id) {
+  sequenceCurrentId = id;
+  sequenceSince = Date.now();
+}
+
+function setSequenceEnabled(enabled) {
+  sequenceEnabled = !!enabled;
+  setSequenceStep(targets.length ? targets[0].id : null);
+  // Coming back to independent rates: count from now rather than catching up.
+  targets.forEach((t) => {
+    t.lastClickedAt = Date.now();
+  });
+  persistSite();
+}
+
+// Move a target earlier (-1) or later (+1) in the list, i.e. in the sequence.
+function moveTarget(id, delta) {
+  const from = targets.findIndex((t) => t.id === id);
+  const to = from + delta;
+  if (from === -1 || to < 0 || to >= targets.length) return;
+  const [moved] = targets.splice(from, 1);
+  targets.splice(to, 0, moved);
+  persistSite();
 }
 
 // Scroll the element into view and flash an outline so the user can locate the
@@ -519,6 +579,11 @@ function resolveTarget(target) {
   if (target.ref && target.ref.isConnected) {
     return target.ref;
   }
+  const now = Date.now();
+  if (target.missingSince && now - target.lastLookedAt < MISSING_RETRY_MS) {
+    return null;
+  }
+  target.lastLookedAt = now;
   let found = null;
   try {
     found = document.querySelector(target.selector);
@@ -528,9 +593,26 @@ function resolveTarget(target) {
   if (found) {
     target.ref = found;
     target.originalBoxShadow = found.style.boxShadow;
+    target.crosshair = isCrosshairTarget(found);
+    target.label = labelFor(found);
     displayAsSelected(target);
+    if (target.missingSince) {
+      target.missingSince = null;
+      dropBacklog(target, now);
+    }
+  } else if (!target.missingSince) {
+    target.missingSince = now;
   }
   return found;
+}
+
+// A target that couldn't be clicked for a while owes one click, not all the
+// ones it missed — otherwise they'd fire as a burst when it reappears.
+function dropBacklog(target, now) {
+  target.lastClickedAt = Math.max(
+    target.lastClickedAt,
+    now - target.intervalMs
+  );
 }
 
 // Dispatch a full real click (pointer + mouse sequence) on `target` at the
@@ -588,47 +670,151 @@ function clickTargetOnce(target, ref, x, y) {
   return dispatchClickSequence(ref, x, y);
 }
 
+// Find the target and where to click it. Null when it isn't on the page.
+function locate(target) {
+  const ref = resolveTarget(target);
+  if (!ref || !ref.getBoundingClientRect) return null;
+  const rect = ref.getBoundingClientRect();
+  const x = rect.left + target.offsetX * rect.width;
+  const y = rect.top + target.offsetY * rect.height;
+  // Keep the crosshair following the point (scroll, resize, re-render).
+  if (target.crosshair && target.markerEl) {
+    target.markerEl.style.left = x + "px";
+    target.markerEl.style.top = y + "px";
+  }
+  return { ref, x, y };
+}
+
+// Click once, recording whether something was covering the target.
+function tryClick(target, spot, now) {
+  if (!clickTargetOnce(target, spot.ref, spot.x, spot.y)) {
+    if (!target.blockedSince) target.blockedSince = now;
+    return false;
+  }
+  target.blockedSince = null;
+  target.clickCount += 1;
+  return true;
+}
+
 function tick() {
   if (!clicksterEnabled) return;
   const now = Date.now();
-  targets.forEach((target) => {
-    if (target.paused) return;
-    const ref = resolveTarget(target);
-    if (!ref || !ref.getBoundingClientRect) return;
-    const rect = ref.getBoundingClientRect();
-    const x = rect.left + target.offsetX * rect.width;
-    const y = rect.top + target.offsetY * rect.height;
-    // Keep the crosshair following the point (scroll, resize, re-render).
-    if (target.crosshair && target.markerEl) {
-      target.markerEl.style.left = x + "px";
-      target.markerEl.style.top = y + "px";
-    }
+  if (sequenceEnabled) tickSequence(now);
+  else targets.forEach((target) => tickTarget(target, now));
+  if (resumeToastPending && targets.some((t) => t.ref && t.ref.isConnected)) {
+    resumeToastPending = false;
+    showResumeToast();
+  }
+  reportStatus();
+}
 
-    // Catch-up: fire every click due since the last tick, so sub-second rates
-    // aren't throttled to the tick cadence (#22).
-    let fired = 0;
-    while (
-      now - target.lastClickedAt >= target.intervalMs &&
-      fired < MAX_CLICKS_PER_TICK
-    ) {
-      // Off-screen/occluded: leave it due and retry next tick.
-      if (!clickTargetOnce(target, ref, x, y)) break;
-      target.clickCount += 1;
-      target.lastClickedAt += target.intervalMs;
-      fired += 1;
+function tickTarget(target, now) {
+  if (target.paused) return;
+  const spot = locate(target);
+  if (!spot) return;
+
+  // Catch-up: fire every click due since the last tick, so sub-second rates
+  // aren't throttled to the tick cadence (#22).
+  let fired = 0;
+  while (
+    now - target.lastClickedAt >= target.intervalMs &&
+    fired < MAX_CLICKS_PER_TICK
+  ) {
+    if (!tryClick(target, spot, now)) {
+      // Covered: leave one click due and retry next tick.
+      dropBacklog(target, now);
+      break;
     }
-    // If a backlog remains after the cap, drop it so it doesn't burst later.
-    if (
-      fired === MAX_CLICKS_PER_TICK &&
-      now - target.lastClickedAt >= target.intervalMs
-    ) {
-      target.lastClickedAt = now;
-    }
-    // One flash per tick, and only at human-visible rates.
-    if (fired > 0 && target.intervalMs >= FLASH_MIN_MS) {
-      pulseClicked(target);
-    }
+    target.lastClickedAt += target.intervalMs;
+    fired += 1;
+  }
+  // If a backlog remains after the cap, drop it so it doesn't burst later.
+  if (
+    fired === MAX_CLICKS_PER_TICK &&
+    now - target.lastClickedAt >= target.intervalMs
+  ) {
+    target.lastClickedAt = now;
+  }
+  // One flash per tick, and only at human-visible rates.
+  if (fired > 0 && target.intervalMs >= FLASH_MIN_MS) {
+    pulseClicked(target);
+  }
+}
+
+// The step to click next: the current one, or the next unpaused one after it.
+function currentSequenceTarget() {
+  const start = Math.max(
+    0,
+    targets.findIndex((t) => t.id === sequenceCurrentId)
+  );
+  for (let i = 0; i < targets.length; i += 1) {
+    const candidate = targets[(start + i) % targets.length];
+    if (!candidate.paused) return candidate;
+  }
+  return null;
+}
+
+// Wait out the current step's interval, click it, move to the next. A step that
+// isn't on the page (or is covered) holds the sequence until it's clickable:
+// that's what makes "click Delete, then click Confirm" work.
+function tickSequence(now) {
+  // Keep the other steps' highlights and crosshairs on live elements.
+  targets.forEach((t) => {
+    if (!t.paused) locate(t);
   });
+  const target = currentSequenceTarget();
+  if (!target) return;
+  if (target.id !== sequenceCurrentId) setSequenceStep(target.id);
+  if (now - sequenceSince < target.intervalMs) return;
+  const spot = locate(target);
+  if (!spot || !tryClick(target, spot, now)) return;
+  if (target.intervalMs >= FLASH_MIN_MS) pulseClicked(target);
+
+  const index = targets.indexOf(target);
+  if (index === -1) return; // removed by the click itself
+  setSequenceStep(targets[(index + 1) % targets.length].id);
+  // Remember the step: the click may be navigating to the next one's page.
+  if (target.intervalMs >= FLASH_MIN_MS) persistSite();
+}
+
+// "missing" (not on this page), "blocked" (something covers it) or "ok".
+function targetStatus(target) {
+  if (!resolveTarget(target)) return "missing";
+  if (clicksterEnabled && !target.paused && target.blockedSince) {
+    return "blocked";
+  }
+  return "ok";
+}
+
+function hasProblem(now) {
+  const limit = sequenceEnabled ? SEQUENCE_PROBLEM_AFTER_MS : PROBLEM_AFTER_MS;
+  const current = sequenceEnabled ? currentSequenceTarget() : null;
+  const watched = sequenceEnabled ? (current ? [current] : []) : targets;
+  return watched.some((t) => {
+    if (t.paused) return false;
+    const since = t.missingSince || t.blockedSince;
+    // A sequence step only starts being late once its turn has come.
+    const from = sequenceEnabled ? Math.max(since, sequenceSince) : since;
+    return !!since && now - from >= limit;
+  });
+}
+
+// Tell the background worker what this frame is doing so it can draw the
+// toolbar badge. Sent only when something changed.
+let lastStatus = "";
+function reportStatus(force) {
+  const status = {
+    selecting: isSelectionModeEnabled,
+    running: clicksterEnabled && targets.length > 0,
+    targets: targets.length,
+    problem: clicksterEnabled && hasProblem(Date.now()),
+  };
+  const signature = JSON.stringify(status);
+  if (!force && signature === lastStatus) return;
+  // A frame that never had a target has nothing to say.
+  if (!lastStatus && !status.targets && !status.selecting) return;
+  lastStatus = signature;
+  notifyExtension({ clicksterStatus: status });
 }
 
 // Crosshairs also follow scroll while clicking is stopped.
@@ -644,6 +830,7 @@ function startClicking() {
   if (clicksterEnabled && !tickerId) {
     tickerId = setInterval(tick, TICK_MS);
   }
+  reportStatus();
 }
 
 function stopClicking() {
@@ -651,6 +838,26 @@ function stopClicking() {
     clearInterval(tickerId);
     tickerId = null;
   }
+  reportStatus();
+}
+
+function start() {
+  setClicksterEnabled(true);
+  const now = Date.now();
+  targets.forEach((target) => {
+    target.lastClickedAt = now;
+    target.blockedSince = null;
+  });
+  setSequenceStep(targets.length ? targets[0].id : null);
+  setMarkersInteractive(false);
+  startClicking();
+}
+
+function stop() {
+  setClicksterEnabled(false);
+  stopClicking();
+  setMarkersInteractive(true);
+  dismissResumeToast();
 }
 
 function enableSelectionMode() {
@@ -685,7 +892,7 @@ function setSelectedElement(event) {
   addTarget(document.elementFromPoint(clientX, clientY), {
     point: { x: clientX, y: clientY },
   });
-  persistTargets();
+  persistSite();
 
   disableSelectionMode();
   // The popup armed every frame in the tab; now that this one has the target,
@@ -734,12 +941,24 @@ document.addEventListener("keydown", (event) => {
     activeCrosshair.offsetY + (delta[1] * step) / rect.height
   );
   positionMarker(activeCrosshair);
-  persistTargets();
+  persistSite();
   event.preventDefault();
 });
 document.addEventListener("click", (event) => {
   setSelectedElement(event);
 });
+
+// Null when no click is scheduled: paused, or waiting for its turn.
+function nextClickMs(target, now) {
+  if (target.paused) return null;
+  if (!clicksterEnabled) return target.intervalMs;
+  if (sequenceEnabled) {
+    const current = currentSequenceTarget();
+    if (target !== current) return null;
+    return Math.max(0, target.intervalMs - (now - sequenceSince));
+  }
+  return Math.max(0, target.intervalMs - (now - target.lastClickedAt));
+}
 
 function sendState() {
   const now = Date.now();
@@ -747,17 +966,15 @@ function sendState() {
     clicksterState: {
       enabled: clicksterEnabled,
       defaultIntervalSeconds: defaultIntervalMs / 1000,
+      sequence: sequenceEnabled,
       targets: targets.map((t) => ({
         id: t.id,
         label: t.label,
         intervalSeconds: t.intervalMs / 1000,
         clickCount: t.clickCount,
         paused: t.paused,
-        nextClickMs: t.paused
-          ? null
-          : clicksterEnabled
-          ? Math.max(0, t.intervalMs - (now - t.lastClickedAt))
-          : t.intervalMs,
+        status: targetStatus(t),
+        nextClickMs: nextClickMs(t, now),
       })),
     },
   });
@@ -768,6 +985,29 @@ function dismissResumeToast() {
   if (existing) {
     existing.remove();
   }
+}
+
+// Set when a session resumed but none of its targets are on the page yet; the
+// banner then waits until clicking really starts.
+let resumeToastPending = false;
+
+// Brief confirmation for the keyboard shortcut, which has no popup to show what
+// happened.
+function showNotice(text) {
+  if (!document.body) return;
+  const existing = document.getElementById("clickster-notice");
+  if (existing) existing.remove();
+  const notice = document.createElement("div");
+  notice.id = "clickster-notice";
+  notice.setAttribute("role", "status");
+  notice.textContent = text;
+  notice.style.cssText =
+    "position:fixed;top:16px;right:16px;z-index:2147483647;max-width:320px;" +
+    "padding:10px 14px;background:#160644;color:#f4f0ff;border:2px solid #b8fd33;" +
+    "border-radius:10px;font-family:Helvetica,Arial,sans-serif;font-size:13px;" +
+    "line-height:1.4;pointer-events:none;box-shadow:0 6px 24px rgba(0,0,0,0.4)";
+  document.body.appendChild(notice);
+  setTimeout(() => notice.remove(), 2500);
 }
 
 // Sticky on-page banner shown when clicking silently resumes after a reload,
@@ -802,9 +1042,7 @@ function showResumeToast() {
     "background:#bf16ab;color:#fff;border:none;border-radius:5px;" +
     "padding:6px 12px;font-size:13px;cursor:pointer";
   stopButton.addEventListener("click", () => {
-    setClicksterEnabled(false);
-    stopClicking();
-    dismissResumeToast();
+    stop();
   });
 
   const keepButton = document.createElement("button");
@@ -848,12 +1086,20 @@ function restoreTargetsFrom(stored) {
     const paused = typeof entry === "object" ? !!entry.paused : false;
     const offsetX = typeof entry === "object" ? entry.offsetX : undefined;
     const offsetY = typeof entry === "object" ? entry.offsetY : undefined;
+    const label = typeof entry === "object" ? entry.label : undefined;
+    const options = { selector, label, intervalMs, paused, offsetX, offsetY };
+    let matches;
     try {
-      document.body.querySelectorAll(selector).forEach((element) => {
-        addTarget(element, { selector, intervalMs, paused, offsetX, offsetY });
-      });
+      matches = document.body.querySelectorAll(selector);
     } catch (e) {
-      // Ignore selectors that no longer parse or match on this page.
+      return; // The selector doesn't parse; it can never match.
+    }
+    if (matches.length) {
+      matches.forEach((element) => addTarget(element, options));
+    } else {
+      // Not here (yet): keep it, so a late-loading page still gets clicked and
+      // the popup can say it's missing.
+      addTarget(null, options);
     }
   });
 }
@@ -884,8 +1130,18 @@ function legacySiteState() {
 
 // Hydrate settings from storage.local (migrating legacy localStorage on first
 // run), restore this page's targets, and resume clicking if it was running.
+function isOnPage(entry) {
+  try {
+    return !!document.querySelector(
+      typeof entry === "string" ? entry : entry.selector
+    );
+  } catch (e) {
+    return false;
+  }
+}
+
 async function init() {
-  const data = await storageGet([DEFAULT_KEY, SITE_KEY]);
+  const data = await storageGet([DEFAULT_KEY, SITE_KEY, ORIGIN_KEY]);
 
   defaultIntervalMs =
     Number(data[DEFAULT_KEY]) ||
@@ -896,11 +1152,22 @@ async function init() {
   const migrated = !site;
   if (migrated) {
     site = legacySiteState();
+    if (!isTopFrame && data[ORIGIN_KEY]) {
+      // Before 2.1 frames shared the origin's record; take over the targets
+      // that are in this frame and leave the rest to the top page.
+      site = {
+        ...data[ORIGIN_KEY],
+        targets: (data[ORIGIN_KEY].targets || []).filter(isOnPage),
+      };
+    }
   }
 
   clicksterEnabled = !!site.enabled;
   hideResumeToast = !!site.hideResumeToast;
+  sequenceEnabled = !!site.sequence;
   restoreTargetsFrom(site.targets);
+  const step = targets[site.sequenceIndex] || targets[0];
+  setSequenceStep(step ? step.id : null);
 
   // Persist the global default and, on first run, the migrated site record.
   storageSet({ [DEFAULT_KEY]: defaultIntervalMs });
@@ -909,35 +1176,33 @@ async function init() {
   if (targets.length > 0) {
     startClicking();
     if (clicksterEnabled) {
-      showResumeToast();
+      if (targets.some((t) => t.ref)) showResumeToast();
+      else resumeToastPending = true;
     }
   }
 }
 
-browser.runtime.onMessage.addListener(function (message, sender, sendResponse) {
-  if (message === "PING") {
-    // Reachability probe (the background worker uses it to avoid injecting a
-    // second copy of this script into a tab that already has one).
-    if (sendResponse) sendResponse(true);
-  } else if (message === "GET_STATE") {
+function handleMessage(message) {
+  if (message === "GET_STATE") {
     sendState();
+  } else if (message === "REPORT_STATUS") {
+    // The worker lost track of this tab (e.g. an in-page navigation).
+    reportStatus(true);
   } else if (message === "SELECT_ELEMENT_CLICKED") {
     enableSelectionMode();
   } else if (message === "STOP_SELECTION_MODE") {
     // Another frame in this tab completed the selection — disarm this one.
     disableSelectionMode();
   } else if (message === "START_CLICKING") {
-    setClicksterEnabled(true);
-    const now = Date.now();
-    targets.forEach((target) => {
-      target.lastClickedAt = now;
-    });
-    setMarkersInteractive(false);
-    startClicking();
+    start();
   } else if (message === "STOP_CLICKING") {
-    setClicksterEnabled(false);
-    stopClicking();
-    setMarkersInteractive(true);
+    stop();
+  } else if (message && message.notice !== undefined) {
+    if (isTopFrame) showNotice(message.notice);
+  } else if (message && message.setSequence !== undefined) {
+    setSequenceEnabled(message.setSequence);
+  } else if (message && message.moveTarget) {
+    moveTarget(message.moveTarget.id, message.moveTarget.delta);
   } else if (message && message.removeTargetId !== undefined) {
     removeTarget(message.removeTargetId);
   } else if (message && message.setTargetInterval) {
@@ -952,6 +1217,23 @@ browser.runtime.onMessage.addListener(function (message, sender, sendResponse) {
   } else if (message && message.showTargetId !== undefined) {
     showTarget(message.showTargetId);
   }
+}
+
+// Messages that arrive while settings are still loading wait for them;
+// otherwise a Start sent right after injection would be undone by init().
+let initialized = false;
+const initDone = init().then(() => {
+  initialized = true;
 });
 
-init();
+browser.runtime.onMessage.addListener(function (message, sender, sendResponse) {
+  if (message === "PING") {
+    // Reachability probe (the background worker uses it to avoid injecting a
+    // second copy of this script into a tab that already has one).
+    if (sendResponse) sendResponse(true);
+  } else if (initialized) {
+    handleMessage(message);
+  } else {
+    initDone.then(() => handleMessage(message));
+  }
+});

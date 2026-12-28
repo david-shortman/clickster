@@ -53,7 +53,9 @@ async function buildChromeDriver() {
   options.excludeSwitches("disable-extensions");
   // Use Chrome for Testing, which permits --load-extension (consumer Chrome —
   // local or on CI runners — blocks it outright).
-  options.setBrowserVersion("stable");
+  // If the installed consumer Chrome is the current stable, Selenium picks that
+  // one; set CHROME_VERSION to a Chrome for Testing version to avoid it.
+  options.setBrowserVersion(process.env.CHROME_VERSION || "stable");
   options.setPageLoadStrategy("none");
   return new Builder()
     .forBrowser(Browser.CHROME)

@@ -50,6 +50,14 @@ has to get past that prompt:
   `scripting.registerContentScripts` vs `contentScripts.register`) plus the
   manual smoke test below. **Revisit if w3c/webextensions#227 ships a flag.**
 
+## Running it locally
+
+- Both browsers can run at once; they serve the fixtures on different ports.
+  Set `FIXTURE_PORT` to run several at once in the same browser.
+- If your installed Chrome is the current stable, Selenium uses it instead of
+  Chrome for Testing, and it refuses to load the extension: every test times out.
+  Set `CHROME_VERSION` to a Chrome for Testing version, e.g. `CHROME_VERSION=150`.
+
 ## Manual smoke test (do once per release on the narrow store builds)
 
 `npm run build:stores`, then load the unpacked build and confirm:
@@ -65,3 +73,6 @@ has to get past that prompt:
 - **Firefox** — load `dist/firefox-store/` at `about:debugging` → "Load
   Temporary Add-on"; repeat the same steps (the grant prompt is Firefox's
   door hanger).
+- **Safari** — `npm run build:safari`, run the app from Xcode, turn Clickster on
+  in Safari's Extensions settings; repeat the same steps, then check the badge
+  and Alt+Shift+C. No automated test covers Safari.

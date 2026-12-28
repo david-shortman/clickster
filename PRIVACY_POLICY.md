@@ -1,3 +1,5 @@
-WE DO NOT STORE ANY DATA. PERIOD.
+# Clickster privacy policy
 
-We physically can’t. We have nowhere to store it. We don’t even have a server database to store it.
+Clickster does not collect or send any data. It has no server, no analytics and no accounts.
+
+Your click targets, their labels and your settings are saved by your browser on your own device, so clicking can continue after a page reloads. Removing the extension deletes them.
