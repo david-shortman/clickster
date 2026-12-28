@@ -7,6 +7,7 @@ const browser = isChrome ? chrome : window["browser"];
 const testTabId = new URLSearchParams(window.location.search).get("tabId");
 
 const isSafari = window.location.protocol === "safari-web-extension:";
+document.documentElement.classList.toggle("safari", isSafari);
 
 const HOST_ORIGINS = ["*://*/*"];
 

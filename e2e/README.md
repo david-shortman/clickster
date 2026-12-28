@@ -75,4 +75,4 @@ has to get past that prompt:
   door hanger).
 - **Safari** — `npm run build:safari`, run the app from Xcode, turn Clickster on
   in Safari's Extensions settings; repeat the same steps, then check the badge
-  and Alt+Shift+C. No automated test covers Safari.
+  and Alt+Shift+C. `npm run test:safari` covers the main flow in WebKit's extension engine (macOS 15.4+), but not Safari itself.

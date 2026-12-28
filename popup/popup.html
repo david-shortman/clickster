@@ -19,6 +19,25 @@
     margin: 0;
     padding: 6px 12px 14px;
   }
+  /* Safari rounds the popup's corners, so round the panel inside to match. A
+     border-image ignores border-radius; let the page's rainbow show through a
+     clear border instead. */
+  .safari {
+    background: linear-gradient(
+      to bottom right,
+      #b827fc 0%,
+      #2c90fc 25%,
+      #b8fd33 50%,
+      #fec837 75%,
+      #fd1892 100%
+    );
+  }
+  .safari body {
+    border-color: transparent;
+    border-image: none;
+    border-radius: 20px;
+    background-clip: padding-box;
+  }
   h2 {
     margin: 4px 0;
     font-family: "Courier New", Courier, monospace;

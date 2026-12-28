@@ -19,7 +19,7 @@ Run `node tools/metrics.mjs` to refresh the public numbers.
 ## Do the use cases work?
 
 Each use has a permanent test in `e2e/use-cases.e2e.test.js`, run in Chrome and
-Firefox on every pull request. Safari has to be checked by hand.
+Firefox on every pull request. `npm run test:safari` runs the main flow in Safari's engine on a Mac; clicking in Safari itself is checked by hand.
 
 | Use | Before (Dec 28) | After Release 1 |
 | --- | --- | --- |
