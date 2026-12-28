@@ -482,6 +482,19 @@ function looksLike(element, target) {
   return isCrosshairTarget(element) || actual.classes === wanted.classes;
 }
 
+// The id a selector hangs from ("#msg-1" in "#msg-1 > button"), if any.
+function anchorOf(selector) {
+  const first = selector.split(SHADOW_SEPARATOR).pop().split(" > ")[0];
+  return first[0] === "#" ? first : null;
+}
+
+// Delete in row #msg-2 is not the Delete from row #msg-1 that moved, even when
+// it's the only one left.
+function hasSameAnchor(element, target) {
+  const anchor = anchorOf(target.selector);
+  return !anchor || anchorOf(cssPathFor(element)) === anchor;
+}
+
 // Find the target again: at its old place if it still looks right, otherwise
 // anywhere in the same root if exactly one element matches. Several matches is
 // a guess, and a wrong guess clicks the wrong thing, so that counts as missing.
@@ -503,7 +516,9 @@ function findTarget(target, now) {
   const matches = Array.from(place.root.querySelectorAll(wanted.tag)).filter(
     (el) =>
       ((el.getAttribute && el.getAttribute("class")) || "") ===
-        wanted.classes && looksLike(el, target)
+        wanted.classes &&
+      looksLike(el, target) &&
+      hasSameAnchor(el, target)
   );
   return matches.length === 1 ? matches[0] : null;
 }

@@ -177,6 +177,22 @@ describe(`use cases in ${BROWSER}`, () => {
     expect(await counts()).toMatchObject({ b: 3, rows: 3 });
   });
 
+  it("leaves the last row alone when it isn't the one picked", async () => {
+    await open("bulkid");
+    await driver.executeScript(
+      "document.querySelectorAll('li:nth-child(n+3)').forEach((li) => li.remove());"
+    );
+    await pick("li:first-child .del");
+    await driver.findElement(By.css("li:first-child .del")).click();
+    await pick(".yes");
+    await driver.executeScript("document.querySelector('dialog').remove();");
+    await send({ setSequence: true });
+    await send("START_CLICKING");
+    await until((n) => n.b >= 1);
+    await driver.sleep(4000);
+    expect(await counts()).toMatchObject({ b: 1, rows: 1 });
+  });
+
   // PLAN.md, Release 2. Until then it must hold, never delete the wrong row.
   it.todo("deletes in bulk when every row has its own id");
 });
