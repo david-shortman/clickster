@@ -123,15 +123,29 @@ export async function navigateTo(driver, url, readyLocator, timeoutMs = 15000) {
     // about:blank in a fresh tab may have no body yet; nothing to go stale.
   }
   await driver.get(url);
+  // While Firefox swaps documents, touching the old one can fail with "can't
+  // access dead object" instead of a stale-element error. Both mean it's gone.
+  const settled = (check, ifDead) =>
+    driver.wait(async () => {
+      try {
+        return await check();
+      } catch (e) {
+        if (/dead object/.test(e.message)) return ifDead;
+        throw e;
+      }
+    }, timeoutMs);
   if (sentinel) {
-    await driver.wait(until.stalenessOf(sentinel), timeoutMs);
+    await settled(() => until.stalenessOf(sentinel).fn(driver), true);
   }
-  await driver.wait(until.elementLocated(readyLocator), timeoutMs);
+  await settled(
+    async () => (await driver.findElements(readyLocator)).length > 0,
+    false
+  );
   // Classic scripts (popup.js / fixture scripts) have all executed once
   // readyState is complete — only then are click listeners attached.
-  await driver.wait(
+  await settled(
     () => driver.executeScript("return document.readyState === 'complete';"),
-    timeoutMs
+    false
   );
 }
 
