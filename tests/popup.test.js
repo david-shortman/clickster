@@ -321,6 +321,22 @@ describe("clickster popup", () => {
     expect(text).toEqual(["not found on this page", "covered by something"]);
   });
 
+  it("sets stop limits, and a finished target can be run again", async () => {
+    emitState({ enabled: true, targets: [makeTarget({ maxClicks: 5, status: "done" })] });
+    expect(document.querySelector(".countdown").textContent).toBe("finished");
+    const max = document.querySelector(".max-input");
+    expect(max.value).toBe("5");
+    max.value = "9";
+    max.dispatchEvent(new Event("change"));
+    document.querySelector(".gone-input").click();
+    document.querySelector(".pause-btn").click();
+    await flushMicrotasks();
+    const sent = browser.tabs.sendMessage.mock.calls.map((c) => c[1]);
+    expect(sent).toContainEqual({ setTargetLimits: { id: 3, maxClicks: "9" } });
+    expect(sent).toContainEqual({ setTargetLimits: { id: 3, stopWhenGone: true } });
+    expect(sent).toContainEqual({ pauseTarget: { id: 3, paused: false } });
+  });
+
   it("offers a sequence with two targets, numbers the steps and reorders", async () => {
     emitState({ enabled: false, targets: [makeTarget({ id: 1 })] });
     expect(hidden("sequence-row")).toBe(true);

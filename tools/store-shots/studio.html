@@ -283,7 +283,7 @@
   }
 
   // ---- popup builders (mirror popup.js output) ----
-  function targetRow({label, count, countdown, every, paused, step}) {
+  function targetRow({label, count, countdown, every, paused, step, max, gone}) {
     const pauseIco = paused ? "▶" : "⏸";
     return `<div class="target">
       <div class="target-head">
@@ -295,6 +295,7 @@
       </div>
       <div class="target-stats"><span>${count} clicks</span><span>${countdown}</span></div>
       <div class="freq">${step ? "wait" : "every"} <input value="${every}"> s</div>
+      <div class="freq" style="margin-top:7px">stop after <input value="${max || "∞"}"> clicks<label style="margin-left:auto;display:flex;align-items:center;gap:4px"><input type="checkbox" style="width:auto;margin:0" ${gone ? "checked" : ""}>or when gone</label></div>
     </div>`;
   }
   function popup(rows, {running, sequence}) {
@@ -391,7 +392,7 @@
       sub: "Line up the steps. Clickster waits for each button to appear, clicks it, then moves to the next.",
       art: () => `<div class="browser">${toolbar()}<div class="viewport" style="background:linear-gradient(160deg,#241060,#120536)">
       </div><div class="popup-anchor">${popup(
-          targetRow({step:1, label:"Next lesson", count:"14", countdown:"waiting its turn", every:"5"}) +
+          targetRow({step:1, label:"Next lesson", count:"14", countdown:"waiting its turn", every:"5", gone:true}) +
           targetRow({step:2, label:"Continue", count:"13", countdown:"next in 1.2s", every:"2"}),
           {running:true, sequence:true})}</div></div>`
     }

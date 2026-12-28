@@ -133,6 +133,16 @@ async function showShortcut() {
 }
 showShortcut().catch(() => {});
 
+// Opens a form the user fills in and submits; nothing is sent from here.
+document.getElementById("report-link").href =
+  "https://github.com/david-shortman/clickster/issues/new?" +
+  new URLSearchParams({
+    title: "Doesn't work on: ",
+    body:
+      "Page (leave out anything private):\n\nWhat I tried to click:\n\n" +
+      "What happened:\n\nBrowser:\n",
+  });
+
 const list = document.getElementById("targets-list");
 let renderedIds = "";
 
@@ -210,13 +220,42 @@ function buildRow(target) {
     document.createTextNode(" s")
   );
 
-  row.append(head, stats, freq);
+  const limits = document.createElement("div");
+  limits.className = "limits";
+  const maxInput = document.createElement("input");
+  maxInput.type = "number";
+  maxInput.min = "1";
+  maxInput.placeholder = "\u221E";
+  maxInput.className = "max-input";
+  maxInput.setAttribute("aria-label", "Stop after this many clicks");
+  maxInput.addEventListener("change", () =>
+    send({ setTargetLimits: { id: target.id, maxClicks: maxInput.value } })
+  );
+  const goneLabel = document.createElement("label");
+  goneLabel.title = "Stop when this disappears from the page for 5 seconds";
+  const goneInput = document.createElement("input");
+  goneInput.type = "checkbox";
+  goneInput.className = "gone-input";
+  goneInput.addEventListener("change", () =>
+    send({ setTargetLimits: { id: target.id, stopWhenGone: goneInput.checked } })
+  );
+  goneLabel.append(goneInput, document.createTextNode("or when gone"));
+  limits.append(
+    document.createTextNode("stop after "),
+    maxInput,
+    document.createTextNode(" clicks"),
+    goneLabel
+  );
+
+  row.append(head, stats, freq, limits);
   return row;
 }
 
 // Say what's wrong instead of counting down to a click that can't happen.
 function progressText(target, state) {
   if (target.paused) return "paused";
+  if (target.status === "done") return "finished";
+  if (target.status === "disabled") return "waiting: it's disabled";
   if (target.status === "missing") return "not found on this page";
   if (target.status === "blocked") return "covered by something";
   if (target.nextClickMs == null) return "waiting its turn";
@@ -226,7 +265,9 @@ function progressText(target, state) {
 }
 
 function updateRow(row, target, state) {
-  row.dataset.paused = target.paused ? "true" : "false";
+  // A finished target gets the same button: "resume" runs it again.
+  const resting = target.paused || target.status === "done";
+  row.dataset.paused = resting ? "true" : "false";
   row.querySelector(".count").textContent = target.clickCount + " clicks";
   const countdown = row.querySelector(".countdown");
   countdown.textContent = progressText(target, state);
@@ -245,14 +286,19 @@ function updateRow(row, target, state) {
     ? "wait "
     : "every ";
   const pauseBtn = row.querySelector(".pause-btn");
-  pauseBtn.textContent = target.paused ? "\u25B6" : "\u23F8";
-  pauseBtn.title = target.paused ? "Resume" : "Pause";
-  pauseBtn.setAttribute("aria-label", target.paused ? "Resume" : "Pause");
+  pauseBtn.textContent = resting ? "\u25B6" : "\u23F8";
+  pauseBtn.title = resting ? "Resume" : "Pause";
+  pauseBtn.setAttribute("aria-label", resting ? "Resume" : "Pause");
   // Don't clobber the field while the user is editing it.
   const freqInput = row.querySelector(".freq-input");
   if (document.activeElement !== freqInput) {
     freqInput.value = target.intervalSeconds;
   }
+  const maxInput = row.querySelector(".max-input");
+  if (document.activeElement !== maxInput) {
+    maxInput.value = target.maxClicks || "";
+  }
+  row.querySelector(".gone-input").checked = !!target.stopWhenGone;
 }
 
 function renderState(state) {

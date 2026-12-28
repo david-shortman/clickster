@@ -114,6 +114,143 @@ describe("missing targets, sequences and status", () => {
     expect(one.clicks).toBe(1);
   });
 
+  describe("safe to trust", () => {
+    const print = (text, tag = "button") => ({ tag, text, name: "", classes: "" });
+
+    function pick(element) {
+      const r = element.getBoundingClientRect();
+      const at = { clientX: r.left + 5, clientY: r.top + 5, bubbles: true, cancelable: true };
+      browser.emit("SELECT_ELEMENT_CLICKED");
+      element.dispatchEvent(new MouseEvent("mousemove", at));
+      ["mousedown", "mouseup", "click"].forEach((type) =>
+        element.dispatchEvent(new MouseEvent(type, at))
+      );
+    }
+
+    it("picking doesn't reach the page, and later clicks do", async () => {
+      const one = addButton("one", 0);
+      await load({ enabled: false, targets: [] });
+      pick(one);
+      expect(one.clicks).toBe(0);
+      expect(state().targets).toHaveLength(1);
+      one.click();
+      expect(one.clicks).toBe(1);
+    });
+
+    it("picking leaves a disabled button to the page", async () => {
+      const one = addButton("one", 0);
+      one.disabled = true;
+      await load({ enabled: false, targets: [] });
+      browser.emit("SELECT_ELEMENT_CLICKED");
+      expect(one.disabled).toBe(true);
+      one.disabled = false; // the page's timer runs out while picking
+      browser.emit("STOP_SELECTION_MODE");
+      expect(one.disabled).toBe(false);
+      expect(one.style.pointerEvents).toBe("");
+    });
+
+    it("Escape cancels picking", async () => {
+      const one = addButton("one", 0);
+      await load({ enabled: false, targets: [] });
+      browser.emit("SELECT_ELEMENT_CLICKED");
+      document.body.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape", bubbles: true }));
+      one.click();
+      expect(one.clicks).toBe(1);
+      expect(state().targets).toHaveLength(0);
+    });
+
+    it("won't click something else sitting where the target was", async () => {
+      addButton("x", 0).textContent = "Delete account";
+      await load({
+        targets: [{ ...saved("x"), selector: "button:nth-of-type(1)", fingerprint: print("Load more") }],
+      });
+      vi.advanceTimersByTime(5000);
+      expect(document.getElementById("x").clicks).toBe(0);
+      expect(state().targets[0].status).toBe("missing");
+    });
+
+    it("follows the target when it moves, ignoring numbers in its text", async () => {
+      addButton("x", 0).textContent = "Item";
+      const more = addButton("y", 1);
+      more.textContent = "Load 12 more";
+      await load({
+        targets: [{ ...saved("x"), selector: "button:nth-of-type(1)", fingerprint: print("Load more") }],
+      });
+      vi.advanceTimersByTime(2500);
+      expect(more.clicks).toBeGreaterThan(0);
+      expect(document.getElementById("x").clicks).toBe(0);
+    });
+
+    it("doesn't guess between two lookalikes", async () => {
+      const a = addButton("a", 0);
+      const b = addButton("b", 1);
+      a.textContent = b.textContent = "Delete";
+      await load({ targets: [{ ...saved("removed"), fingerprint: print("Delete") }] });
+      vi.advanceTimersByTime(5000);
+      expect([a.clicks, b.clicks]).toEqual([0, 0]);
+    });
+
+    it("waits for a disabled button, then clicks once", async () => {
+      const one = addButton("one", 0);
+      one.disabled = true;
+      let events = 0;
+      one.addEventListener("mousedown", () => (events += 1));
+      await load({ targets: [saved("one")] });
+      vi.advanceTimersByTime(8000);
+      expect(events).toBe(0);
+      expect(state().targets[0]).toMatchObject({ status: "disabled", clickCount: 0 });
+      expect(last("clicksterStatus").problem).toBe(false);
+      one.disabled = false;
+      vi.advanceTimersByTime(100);
+      expect(events).toBe(1);
+    });
+
+    it("stops at the limit, even across a reload, and Start begins again", async () => {
+      const one = addButton("one", 0);
+      await load({ targets: [saved("one", { maxClicks: 3 })] });
+      vi.advanceTimersByTime(2100);
+      vi.clearAllTimers();
+      await load(store[SITE_KEY]);
+      vi.advanceTimersByTime(5000);
+      expect(one.clicks).toBe(3);
+      expect(store[SITE_KEY].enabled).toBe(false);
+      browser.emit("START_CLICKING");
+      vi.advanceTimersByTime(5000);
+      expect(one.clicks).toBe(6);
+    });
+
+    it("keeps other targets going when one reaches its limit", async () => {
+      const a = addButton("a", 0);
+      const b = addButton("b", 1);
+      await load({ targets: [saved("a", { maxClicks: 1 }), saved("b")] });
+      vi.advanceTimersByTime(4100);
+      expect(a.clicks).toBe(1);
+      expect(b.clicks).toBe(4);
+    });
+
+    it("stops when the target is gone, but not before it was ever there", async () => {
+      await load({ targets: [saved("one", { stopWhenGone: true })] });
+      vi.advanceTimersByTime(20000);
+      expect(store[SITE_KEY].enabled).toBe(true);
+      const one = addButton("one", 0);
+      vi.advanceTimersByTime(1000);
+      one.remove();
+      vi.advanceTimersByTime(4000);
+      expect(state().enabled).toBe(true);
+      vi.advanceTimersByTime(2000);
+      expect(state().enabled).toBe(false);
+    });
+
+    it("a sequence finishes its last round before stopping", async () => {
+      const a = addButton("a", 0);
+      const b = addButton("b", 1);
+      await load({ sequence: true, targets: [saved("a", { maxClicks: 2 }), saved("b")] });
+      vi.advanceTimersByTime(20000);
+      expect([a.clicks, b.clicks]).toEqual([2, 2]);
+      expect(state().enabled).toBe(false);
+    });
+  });
+
   describe("sequence", () => {
     it("clicks in order, each after its own wait, and loops", async () => {
       const a = addButton("a", 0);

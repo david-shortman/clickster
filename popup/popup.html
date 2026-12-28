@@ -171,6 +171,39 @@
   #sequence-row.hidden {
     display: none;
   }
+  .limits {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 7px;
+    font-size: 12px;
+    color: #9189c0;
+  }
+  .limits input[type="number"] {
+    width: 44px;
+    text-align: center;
+    border: none;
+    border-radius: 4px;
+    padding: 3px;
+    font-size: 12px;
+  }
+  .limits label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    cursor: pointer;
+  }
+  .limits input[type="checkbox"] {
+    margin: 0;
+  }
+  #report-link {
+    display: block;
+    margin-top: 10px;
+    font-size: 12px;
+    color: #cfc8f5;
+  }
   .step {
     flex: none;
     min-width: 18px;
@@ -208,6 +241,7 @@
       <span>Start/stop shortcut</span>
       <span id="shortcut"></span>
     </div>
+    <a id="report-link" target="_blank" rel="noopener">Report a page that didn't work</a>
   </div>
 
   <div id="empty-state">

@@ -56,12 +56,16 @@ Everything the original roadmap planned, except the items under "Next", is done:
   browser's extension shortcut settings.
 - **Click sequences (2.1):** click targets in order; a step that isn't on the
   page yet holds the sequence until it appears. Steps must be in the same frame.
+- **Safe to trust (2.1):** picking doesn't press the button; a lookalike is
+  never clicked; disabled buttons are waited for; buttons inside web components
+  work; targets can stop after N clicks or when they're gone.
 - **Safari (2.1):** the Mac app in `Clickster/`, built from `npm run build:safari`.
 
 ## Next
 
-- **Stop conditions:** stop after N clicks, after a time, or when the target
-  disappears. Unattended clicking needs an end.
+See [PLAN.md](PLAN.md) for the schedule and how we'll judge it.
+
+- **Bulk lists where every row has its own id.**
 - **Interval jitter (±N%)** for pages where perfectly regular clicks misbehave.
 - **Safari on iPhone and iPad.** Picking a target relies on hovering, so touch
   needs its own way to pick.

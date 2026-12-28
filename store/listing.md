@@ -16,7 +16,6 @@ Click the Clickster icon, pick a button, choose how often, and press Start.
 
 GOOD FOR
 • "Load more" and "Show older" on long lists
-• Bulk clean-up on sites with no "select all": Delete, then Confirm, then the next one
 • Refresh buttons on dashboards and queues
 • Idle and clicker games, including canvas games
 • Testing a button on a site you're building
@@ -26,6 +25,7 @@ WHAT IT DOES
 • Clicks any element, or an exact point in a canvas game
 • Runs several targets, each at its own rate
 • Clicks in order: waits for each step to appear, clicks it, moves on
+• Stops after a number of clicks, or when the button is gone
 • Keeps going after the page reloads
 • Tells you when a target is missing or covered, instead of quietly doing nothing
 • Starts and stops with a keyboard shortcut
@@ -41,6 +41,10 @@ Some sites don't allow automated clicking. Check their rules first. Clickster wo
 • Start and stop with Alt+Shift+C
 • The toolbar badge shows when Clickster is clicking, and when it's stuck
 • The popup says when a target isn't on the page or is covered
+• Stop after a number of clicks, or when the button is gone
+• Picking a button no longer presses it
+• Never clicks something else that took the button's place
+• Waits for disabled buttons, and reaches buttons inside web components
 • Fixed: targets that loaded late were forgotten
 
 ## Notes for App Review
