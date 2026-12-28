@@ -101,7 +101,29 @@ describe("clickster background worker (Chrome MV3)", () => {
     onMessage({ clicksterArm: true }, {}, vi.fn());
     await flushMicrotasks();
 
-    expect(chrome.scripting.executeScript).toHaveBeenCalledTimes(1);
+    expect(chrome.scripting.executeScript).toHaveBeenCalledWith(
+      expect.objectContaining({ files: ["clickster.js"] })
+    );
+  });
+
+  it("on popup open: brings the script back, told to stay stopped", async () => {
+    const chrome = installChromeMock({ granted: false, present: false });
+    const onMessage = loadBackground();
+    const sendResponse = vi.fn();
+    onMessage({ clicksterWake: true }, {}, sendResponse);
+    await flushMicrotasks();
+
+    const [flag, script] = chrome.scripting.executeScript.mock.calls.map((c) => c[0]);
+    flag.func();
+    expect(window.clicksterWoken).toBe(true);
+    delete window.clicksterWoken;
+    expect(script.files).toEqual(["clickster.js"]);
+    expect(sendResponse).toHaveBeenCalledWith(true);
+    expect(chrome.tabs.sendMessage).not.toHaveBeenCalledWith(
+      TAB,
+      "SELECT_ELEMENT_CLICKED",
+      expect.any(Function)
+    );
   });
 
   it("does not register a duplicate content script", async () => {

@@ -77,6 +77,16 @@ async function until(check, ms = 15000) {
   await driver.wait(async () => check(await counts()), ms);
 }
 
+/** Pick a row's Delete, then the Confirm it opens, and put them in order. */
+async function pickDeleteAndConfirm(row = "li:first-child") {
+  await pick(row + " .del");
+  // Open the dialog by hand to pick its button.
+  await driver.findElement(By.css(row + " .del")).click();
+  await pick(".yes");
+  await driver.executeScript("document.querySelector('dialog').remove();");
+  await send({ setSequence: true });
+}
+
 /** Read or change the popup's row for a target. */
 async function inPopup(script, ...args) {
   await driver.switchTo().window(popup);
@@ -177,6 +187,35 @@ describe(`use cases in ${BROWSER}`, () => {
     expect(await counts()).toMatchObject({ b: 3, rows: 3 });
   });
 
-  // PLAN.md, Release 2. Until then it must hold, never delete the wrong row.
-  it.todo("deletes in bulk when every row has its own id");
+  // Rows with their own ids: only the picked row goes unless asked.
+  it("deletes only the picked row when every row has its own id", async () => {
+    await open("bulkid");
+    await driver.executeScript(
+      "document.querySelectorAll('li:nth-child(n+3)').forEach((li) => li.remove());"
+    );
+    await pickDeleteAndConfirm();
+    await send("START_CLICKING");
+    await until((n) => n.b >= 1);
+    await driver.sleep(4000);
+    expect(await counts()).toMatchObject({ b: 1, rows: 1 });
+    expect(await popupText()).toContain("not found");
+  });
+
+  it("deletes in bulk when every row has its own id, and leaves the rows above", async () => {
+    await open("bulkid");
+    await pickDeleteAndConfirm("#msg-3");
+    await setField(0, ".alike-input");
+    await setField(0, ".gone-input");
+    await send("START_CLICKING");
+    await until((n) => n.b >= 4, 30000);
+    await driver.wait(
+      async () => (await popupText()).includes("finished"),
+      12000
+    );
+    expect(
+      await driver.executeScript(
+        "return [...document.querySelectorAll('li')].map((li) => li.id);"
+      )
+    ).toEqual(["msg-1", "msg-2"]);
+  }, 60000);
 });

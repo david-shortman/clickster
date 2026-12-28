@@ -103,6 +103,24 @@ describe("missing targets, sequences and status", () => {
     expect(last("clicksterStatus")).toBeUndefined();
   });
 
+  it("stays stopped when the worker brings it back after a reload", async () => {
+    const one = addButton("one", 0);
+    window.clicksterWoken = true;
+    try {
+      await load({ targets: [saved("one")] });
+    } finally {
+      delete window.clicksterWoken;
+    }
+    vi.advanceTimersByTime(5000);
+    expect(one.clicks).toBe(0);
+    expect(state()).toMatchObject({ enabled: false, stoppedByReload: true });
+    expect(store[SITE_KEY].enabled).toBe(false);
+    browser.emit("START_CLICKING");
+    vi.advanceTimersByTime(1100);
+    expect(one.clicks).toBe(1);
+    expect(state().stoppedByReload).toBe(false);
+  });
+
   it("a Start sent before settings load is not lost", async () => {
     const one = addButton("one", 0);
     store = { [SITE_KEY]: { enabled: false, targets: [saved("one")] } };
@@ -126,6 +144,93 @@ describe("missing targets, sequences and status", () => {
         element.dispatchEvent(new MouseEvent(type, at))
       );
     }
+
+    describe("rows with their own ids", () => {
+      const DELETE = print("Delete");
+      let removed;
+      function rows(ids, { list = "inbox", name = () => "" } = {}) {
+        const ul = document.createElement("ul");
+        ul.id = list;
+        ids.forEach((id) => {
+          const li = document.createElement("li");
+          li.id = id;
+          const b = document.createElement("button");
+          b.textContent = "Delete";
+          if (name(id)) b.setAttribute("aria-label", name(id));
+          b.getBoundingClientRect = () => {
+            const top = [...document.querySelectorAll("button")].indexOf(b) * 50;
+            return { left: 0, top, width: 100, height: 40 };
+          };
+          b.addEventListener("click", () => {
+            removed.push(id);
+            li.remove();
+          });
+          li.append(b);
+          ul.append(li);
+        });
+        document.body.append(ul);
+      }
+      const button = (id) => document.querySelector(`#${id} > button`);
+      const run = async (id, limits) => {
+        pick(button(id));
+        if (limits) {
+          browser.emit({ setTargetLimits: { id: state().targets[0].id, ...limits } });
+        }
+        browser.emit("START_CLICKING");
+        vi.advanceTimersByTime(15000);
+      };
+      beforeEach(() => (removed = []));
+
+      it("never moves to another row unasked, even the last one left", async () => {
+        rows(["m1", "m2"]);
+        await load({ enabled: false, targets: [] });
+        await run("m1");
+        expect(removed).toEqual(["m1"]);
+        expect(state().targets[0]).toMatchObject({ status: "missing", hasNextAlike: true });
+      });
+
+      it("goes down the list when asked, not up it or into another list", async () => {
+        rows(["m1", "m2", "m3", "m4"]);
+        rows(["s1", "s2"], { list: "sent" });
+        await load({ enabled: false, targets: [] });
+        await run("m2", { nextAlike: true, stopWhenGone: true });
+        expect(removed).toEqual(["m2", "m3", "m4"]);
+        expect(state().targets[0].status).toBe("done");
+      });
+
+      it("matches spoken labels that name the row, but not another action", async () => {
+        const name = (id) => (id === "m2" ? "Restore Bob" : "Delete " + id);
+        rows(["m1", "m2", "m3"], { name });
+        await load({ enabled: false, targets: [] });
+        await run("m1", { nextAlike: true });
+        expect(removed).toEqual(["m1", "m3"]);
+      });
+
+      it("keeps going after a reload", async () => {
+        rows(["m2", "m3"]);
+        await load({
+          targets: [
+            {
+              selector: "#m1 > button",
+              label: "Delete",
+              intervalMs: 1000,
+              fingerprint: DELETE,
+              nextAlike: true,
+              list: { selector: "#inbox", tag: "li", index: 0 },
+            },
+          ],
+        });
+        vi.advanceTimersByTime(5000);
+        expect(removed).toEqual(["m2", "m3"]);
+      });
+
+      it("offers nothing where a place in the list is enough", async () => {
+        addButton("", 0);
+        await load({ enabled: false, targets: [] });
+        pick(document.querySelector("button"));
+        expect(state().targets[0].hasNextAlike).toBe(false);
+      });
+    });
 
     it("picking doesn't reach the page, and later clicks do", async () => {
       const one = addButton("one", 0);

@@ -126,15 +126,27 @@ function ping(tabId) {
 // unless it's already there. Works under activeTab even without broad access,
 // so the current tab still clicks if the user declines the all-sites prompt.
 // Resolves true when it had to inject.
+//
+// A page that needs this lost its script to a reload, so a run that was going
+// has already stopped. The flag tells the script to come back stopped: opening
+// the popup must not set it clicking again.
+const WOKEN_FLAG = "window.clicksterWoken = true;";
 async function ensureInjected(tabId) {
   if (await ping(tabId)) return false;
   try {
     if (hasScripting) {
       await api.scripting.executeScript({
         target: { tabId, allFrames: true },
+        func: () => {
+          window.clicksterWoken = true;
+        },
+      });
+      await api.scripting.executeScript({
+        target: { tabId, allFrames: true },
         files: [CS_FILE],
       });
     } else {
+      await api.tabs.executeScript(tabId, { code: WOKEN_FLAG, allFrames: true });
       await api.tabs.executeScript(tabId, { file: CS_FILE, allFrames: true });
     }
     return true;
@@ -166,6 +178,14 @@ async function arm(tabId) {
   if (tabId == null) return;
   await ensureInjected(tabId);
   await sendTab(tabId, "SELECT_ELEMENT_CLICKED");
+}
+
+// The popup opened. Without all-sites access a reload leaves the page without
+// the content script, and the popup would look empty though targets are saved.
+async function wake(tabId) {
+  if (injectsViaManifest()) return;
+  if (tabId == null) tabId = await activeTabId();
+  if (tabId != null) await ensureInjected(tabId);
 }
 
 // --- Toolbar badge -------------------------------------------------------
@@ -326,6 +346,13 @@ api.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // E2E hook: WebDriver can't press a browser-level shortcut.
   if (message && message.clicksterToggle) {
     toggle(message.tabId).then(
+      () => sendResponse(true),
+      () => sendResponse(false)
+    );
+    return true;
+  }
+  if (message && message.clicksterWake) {
+    wake(message.tabId).then(
       () => sendResponse(true),
       () => sendResponse(false)
     );

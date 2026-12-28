@@ -207,6 +207,24 @@
     padding: 3px;
     font-size: 12px;
   }
+  .note {
+    margin: 4px 0 8px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: #cfc8f5;
+  }
+  .alike {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 7px;
+    font-size: 12px;
+    color: #9189c0;
+    cursor: pointer;
+  }
+  .alike input {
+    margin: 0;
+  }
   .limits label {
     display: flex;
     align-items: center;
@@ -273,6 +291,8 @@
   </label>
 
   <div id="targets-list"></div>
+
+  <p id="reload-note" class="note hidden">Stopped because the page reloaded. Press Start to go on.</p>
 
   <div id="active-actions" class="hidden">
     <button id="add-target-btn" class="ghost">+ Add another target</button>

@@ -82,6 +82,22 @@ describe("clickster popup", () => {
     expect(hidden("empty-state")).toBe(true);
   });
 
+  it("says why it stopped after a reload", () => {
+    emitState({ enabled: false, stoppedByReload: true, targets: [makeTarget()] });
+    expect(hidden("reload-note")).toBe(false);
+    emitState({ enabled: true, stoppedByReload: false, targets: [makeTarget()] });
+    expect(hidden("reload-note")).toBe(true);
+  });
+
+  it("offers the next row only where there is one", () => {
+    emitState({ enabled: false, targets: [makeTarget({ hasNextAlike: true, id: 3 })] });
+    const alike = document.querySelector(".alike");
+    expect(alike.classList.contains("hidden")).toBe(false);
+    alike.querySelector("input").click();
+    emitState({ enabled: false, targets: [makeTarget({ id: 4 })] });
+    expect(document.querySelector(".alike").classList.contains("hidden")).toBe(true);
+  });
+
   it("doesn't count down while stopped, and says 1 click", () => {
     emitState({
       enabled: false,
