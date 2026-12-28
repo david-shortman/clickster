@@ -6,6 +6,8 @@ const browser = isChrome ? chrome : window["browser"];
 // load this page as a tab with ?tabId=<target> to pin which tab gets messaged.
 const testTabId = new URLSearchParams(window.location.search).get("tabId");
 
+const isSafari = window.location.protocol === "safari-web-extension:";
+
 const HOST_ORIGINS = ["*://*/*"];
 
 // The tab to message: the one pinned by ?tabId in tests, else the active tab.
@@ -69,13 +71,21 @@ function sendRuntime(message) {
 // for the broad dev/E2E build, which has no background worker and auto-injects
 // the content script via the manifest.
 async function armSelection() {
+  let answered = null;
   if (browser.permissions && browser.permissions.request) {
+    // Asked first: browsers only allow it straight after the click.
+    // Rejects if the origin isn't optional in this build, or on dismissal.
     try {
-      await browser.permissions.request({ origins: HOST_ORIGINS });
+      answered = Promise.resolve(
+        browser.permissions.request({ origins: HOST_ORIGINS })
+      ).catch(() => {});
     } catch (e) {
-      // Origin isn't optional in this build, or the prompt was dismissed.
+      answered = null;
     }
   }
+  // Safari can close the popup to show its prompt, which would end this
+  // function here. activeTab already covers this page, so don't wait for it.
+  if (!isSafari) await answered;
   let armed = false;
   try {
     const message = { clicksterArm: true };
@@ -89,6 +99,7 @@ async function armSelection() {
   if (!armed) {
     send("SELECT_ELEMENT_CLICKED");
   }
+  await answered;
   window.close();
 }
 

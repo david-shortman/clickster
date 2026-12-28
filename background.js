@@ -100,17 +100,19 @@ function activeTabId() {
     .then((tabs) => tabs[0] && tabs[0].id);
 }
 
-// True if a content script is already answering in this tab.
+// True if a content script is already answering in this tab. Only its own "true"
+// counts: with nobody listening, Chrome and Firefox reject but Safari resolves
+// with undefined.
 function ping(tabId) {
   return new Promise((resolve) => {
     try {
       if (isChrome) {
-        api.tabs.sendMessage(tabId, "PING", () =>
-          resolve(!api.runtime.lastError)
+        api.tabs.sendMessage(tabId, "PING", (answer) =>
+          resolve(!api.runtime.lastError && answer === true)
         );
       } else {
         api.tabs.sendMessage(tabId, "PING").then(
-          () => resolve(true),
+          (answer) => resolve(answer === true),
           () => resolve(false)
         );
       }

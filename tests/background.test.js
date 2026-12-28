@@ -31,7 +31,7 @@ function installChromeMock({ granted = true, present = false, registered = [] } 
       sendMessage: vi.fn((tabId, msg, cb) => {
         chrome.runtime.lastError =
           msg === "PING" && !present ? { message: "no receiver" } : null;
-        if (cb) cb();
+        if (cb) cb(msg === "PING" && present ? true : undefined);
         chrome.runtime.lastError = null;
       }),
     },
@@ -91,6 +91,17 @@ describe("clickster background worker (Chrome MV3)", () => {
       "SELECT_ELEMENT_CLICKED",
       expect.any(Function)
     );
+  });
+
+  it("injects in Safari, where a tab with no listener answers undefined", async () => {
+    const chrome = installChromeMock({ granted: true });
+    chrome.tabs.sendMessage = vi.fn((tabId, msg, cb) => cb && cb(undefined));
+    const onMessage = loadBackground();
+
+    onMessage({ clicksterArm: true }, {}, vi.fn());
+    await flushMicrotasks();
+
+    expect(chrome.scripting.executeScript).toHaveBeenCalledTimes(1);
   });
 
   it("does not register a duplicate content script", async () => {
