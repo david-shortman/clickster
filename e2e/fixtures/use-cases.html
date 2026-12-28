@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Use cases</title>
+<!-- One page per advertised use, chosen by ?name. `n` counts what really
+     happened: n.a presses, n.b deletions, n.wrong clicks on the wrong thing. -->
+<style>button{display:block;height:36px;width:220px;margin:6px}</style><body><div id="log"></div><script>
+const c=location.search.slice(1); window.n={a:0,b:0,wrong:0,early:0,limit:Infinity};
+if(c==='course'){document.body.insertAdjacentHTML('beforeend','<button class="next">Next</button>');const b=document.querySelector('.next');const arm=()=>{b.disabled=true;setTimeout(()=>b.disabled=false,2500)};b.onclick=()=>{if(b.disabled)n.early++;n.a++;arm()};arm();}
+if(c==='loadmore'){document.body.insertAdjacentHTML('beforeend','<main><div class="row">item</div><div class="more" role="button" style="height:30px;width:200px;background:#ccc">Load more</div></main>');const m=document.querySelector('main');m.addEventListener('click',e=>{if(e.target.className==='more'){n.a++;const r=document.createElement('div');r.className='row';r.textContent='item';r.style.height='30px';m.insertBefore(r,e.target);const f=e.target.cloneNode(true);e.target.replaceWith(f);if(n.a>=n.limit)f.remove()}else if(e.target.className==='row')n.wrong++;});}
+if(c==='shadow'){const h=document.createElement('x-list');h.style.cssText='display:block;width:220px';document.body.append(h);const r=h.attachShadow({mode:'open'});r.innerHTML='<div style="height:80px">header</div><button style="width:220px;height:40px">Load more</button>';r.querySelector('button').onclick=()=>n.a++;}
+if(c==='bulkid'||c==='bulk'){document.body.insertAdjacentHTML('beforeend','<ul style="list-style:none;padding:0;min-height:300px"></ul>');const u=document.querySelector('ul');for(let i=1;i<=6;i++){const l=document.createElement('li');if(c==='bulkid')l.id='msg-'+i;l.innerHTML='<button class="del">Delete</button>';u.append(l)}
+u.onclick=e=>{if(!e.target.matches('.del')||document.querySelector('dialog'))return;const li=e.target.closest('li');const d=document.createElement('dialog');d.style.cssText='position:fixed;top:300px;left:0;margin:0';d.innerHTML='<button class="yes">Confirm</button>';document.body.append(d);d.show();d.querySelector('.yes').onclick=()=>{d.remove();li.remove();n.b++}}}
+if(c==='queue'||c==='idle'){document.body.insertAdjacentHTML('beforeend','<button class="r">Refresh</button>');document.querySelector('.r').onclick=()=>n.a++;}
+</script></body>

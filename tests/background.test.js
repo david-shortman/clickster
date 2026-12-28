@@ -31,7 +31,7 @@ function installChromeMock({ granted = true, present = false, registered = [] } 
       sendMessage: vi.fn((tabId, msg, cb) => {
         chrome.runtime.lastError =
           msg === "PING" && !present ? { message: "no receiver" } : null;
-        if (cb) cb();
+        if (cb) cb(msg === "PING" && present ? true : undefined);
         chrome.runtime.lastError = null;
       }),
     },
@@ -93,6 +93,17 @@ describe("clickster background worker (Chrome MV3)", () => {
     );
   });
 
+  it("injects in Safari, where a tab with no listener answers undefined", async () => {
+    const chrome = installChromeMock({ granted: true });
+    chrome.tabs.sendMessage = vi.fn((tabId, msg, cb) => cb && cb(undefined));
+    const onMessage = loadBackground();
+
+    onMessage({ clicksterArm: true }, {}, vi.fn());
+    await flushMicrotasks();
+
+    expect(chrome.scripting.executeScript).toHaveBeenCalledTimes(1);
+  });
+
   it("does not register a duplicate content script", async () => {
     const chrome = installChromeMock({
       granted: true,
@@ -136,5 +147,94 @@ describe("clickster background worker (Chrome MV3)", () => {
     // the current tab (works under activeTab) so this page clicks.
     expect(chrome.scripting.registerContentScripts).not.toHaveBeenCalled();
     expect(chrome.scripting.executeScript).toHaveBeenCalled();
+  });
+});
+
+describe("badge and shortcut", () => {
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+  function setup(options) {
+    const chrome = installChromeMock({ present: true, ...options });
+    const store = {};
+    chrome.storage = {
+      session: {
+        get: vi.fn((key, cb) => cb({ [key]: store[key] })),
+        set: vi.fn(async (o) => void Object.assign(store, structuredClone(o))),
+        remove: vi.fn(async (key) => void delete store[key]),
+      },
+    };
+    chrome.action = {
+      setBadgeText: vi.fn(),
+      setBadgeBackgroundColor: vi.fn(),
+      setBadgeTextColor: vi.fn(),
+      setTitle: vi.fn(),
+    };
+    chrome.commands = { onCommand: { addListener: vi.fn() } };
+    chrome.tabs.onUpdated = { addListener: vi.fn() };
+    chrome.tabs.onRemoved = { addListener: vi.fn() };
+    const listener = loadBackground();
+    return {
+      chrome,
+      store,
+      report: (frameId, status) =>
+        listener({ clicksterStatus: status }, { tab: { id: TAB }, frameId }),
+      press: () =>
+        chrome.commands.onCommand.addListener.mock.calls[0][0]("toggle-clicking"),
+      badge: () => chrome.action.setBadgeText.mock.calls.at(-1)?.[0],
+      sent: () => chrome.tabs.sendMessage.mock.calls.map((c) => c[1]),
+    };
+  }
+
+  it("shows ON, ! and nothing, summed over frames that report together", async () => {
+    const t = setup();
+    t.report(0, { running: false, targets: 0 });
+    t.report(4, { running: true, targets: 2 });
+    await flush();
+    expect(t.badge()).toEqual({ text: "ON", tabId: TAB });
+    t.report(4, { running: true, targets: 2, problem: true });
+    await flush();
+    expect(t.badge().text).toBe("!");
+    t.report(4, { running: false, targets: 2 });
+    await flush();
+    expect(t.badge().text).toBe("");
+  });
+
+  it("forgets the old page's frames on navigation and asks for fresh status", async () => {
+    const t = setup();
+    t.report(0, { running: true, targets: 1 });
+    await flush();
+    t.chrome.tabs.onUpdated.addListener.mock.calls[0][0](TAB, { status: "loading" });
+    await flush();
+    expect(t.badge().text).toBe("");
+    expect(t.store).toEqual({});
+    expect(t.sent()).toContain("REPORT_STATUS");
+  });
+
+  it("the shortcut starts, then stops", async () => {
+    const t = setup();
+    t.report(0, { running: false, targets: 1 });
+    t.press();
+    await flush();
+    expect(t.sent()).toContain("START_CLICKING");
+    t.report(0, { running: true, targets: 1 });
+    t.press();
+    await flush();
+    expect(t.sent()).toContain("STOP_CLICKING");
+  });
+
+  it("the shortcut explains itself when there is nothing to click", async () => {
+    const t = setup();
+    t.press();
+    await flush();
+    expect(t.sent()).not.toContain("START_CLICKING");
+    expect(t.sent().at(-1).notice).toMatch(/No targets/);
+  });
+
+  it("does not register a second content script in manifest-injected builds", async () => {
+    const chrome = installChromeMock();
+    chrome.runtime.getManifest = () => ({ content_scripts: [{}] });
+    loadBackground();
+    await chrome.runtime.onStartup.addListener.mock.calls[0][0]();
+    expect(chrome.scripting.registerContentScripts).not.toHaveBeenCalled();
   });
 });

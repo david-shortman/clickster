@@ -577,4 +577,92 @@ describe(`clickster in ${BROWSER}`, () => {
     );
     await driver.switchTo().defaultContent();
   }, 90000);
+
+  /** Run code in an extension page and return its (promised) result. */
+  async function inExtension(body, ...args) {
+    await openPopup();
+    const result = await driver.executeAsyncScript(
+      `const done = arguments[arguments.length - 1];
+       const api = window.browser || window.chrome;
+       const args = arguments;
+       (async () => { ${body} })().then(done, (e) => done("error: " + e));`,
+      ...args
+    );
+    await closePopup();
+    return result;
+  }
+  const badge = () =>
+    inExtension(
+      "return (api.action || api.browserAction).getBadgeText({ tabId: args[0] });",
+      tabId
+    );
+  const pressShortcut = () =>
+    inExtension(
+      "return api.runtime.sendMessage({ clicksterToggle: true, tabId: args[0] });",
+      tabId
+    );
+
+  it("starts and stops from the shortcut, and the badge follows", async () => {
+    await loadFixturePage();
+    await pressShortcut();
+    const notice = await driver.wait(until.elementLocated(By.id("clickster-notice")), 5000);
+    expect(await notice.getText()).toMatch(/No targets/);
+
+    await selectTargetByPointer("one");
+    await waitForSelected("one");
+    await pressShortcut();
+    await driver.wait(async () => (await readCount("count-one")) >= 1, 8000);
+    expect(await badge()).toBe("ON");
+
+    await reloadFixturePage();
+    await driver.wait(async () => (await readCount("count-one")) >= 1, 8000);
+    expect(await badge()).toBe("ON");
+
+    await pressShortcut();
+    expect(await badge()).toBe("");
+    const stopped = await readCount("count-one");
+    await driver.sleep(1500);
+    expect(await readCount("count-one")).toBe(stopped);
+  });
+
+  it("clicks a sequence in order and waits for a missing step", async () => {
+    await loadFixturePage();
+    await selectTargetByPointer("one");
+    await waitForSelected("one");
+    await selectTargetByPointer("two");
+    await waitForSelected("two");
+    // Picking the targets clicked them too; count from here.
+    const startOne = await readCount("count-one");
+    const startTwo = await readCount("count-two");
+    // Hide step 2 (as if its dialog weren't open yet).
+    await driver.executeScript(
+      "window.__two = document.getElementById('two'); window.__two.remove();"
+    );
+    await openPopup();
+    await waitForRows(2);
+    await driver.findElement(By.id("sequence-toggle")).click();
+    await driver.wait(
+      async () => (await driver.findElement(By.css(".step")).getText()) === "1",
+      5000
+    );
+    await clickPopupButton("start-btn");
+    await driver.wait(
+      async () =>
+        (await driver.findElement(By.id("targets-list")).getText()).includes(
+          "not found on this page"
+        ),
+      5000
+    );
+    await closePopup();
+
+    await driver.wait(async () => (await readCount("count-one")) === startOne + 1, 8000);
+    await driver.sleep(2500);
+    expect(await readCount("count-one")).toBe(startOne + 1); // holding for step 2
+
+    await driver.executeScript(
+      "document.getElementById('one').after(window.__two);"
+    );
+    await driver.wait(async () => (await readCount("count-two")) >= startTwo + 1, 8000);
+    await driver.wait(async () => (await readCount("count-one")) >= startOne + 2, 8000);
+  });
 });

@@ -16,10 +16,10 @@
 		E6C35637257C6373008025CD /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6C35636257C6373008025CD /* SafariWebExtensionHandler.swift */; };
 		E6C3564A257C6373008025CD /* popup in Resources */ = {isa = PBXBuildFile; fileRef = E6C35644257C6373008025CD /* popup */; };
 		E6C3564B257C6373008025CD /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = E6C35645257C6373008025CD /* LICENSE */; };
-		E6C3564C257C6373008025CD /* Clickster in Resources */ = {isa = PBXBuildFile; fileRef = E6C35646257C6373008025CD /* Clickster */; };
 		E6C3564D257C6373008025CD /* icons in Resources */ = {isa = PBXBuildFile; fileRef = E6C35647257C6373008025CD /* icons */; };
 		E6C3564E257C6373008025CD /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = E6C35648257C6373008025CD /* manifest.json */; };
 		E6C3564F257C6373008025CD /* clickster.js in Resources */ = {isa = PBXBuildFile; fileRef = E6C35649257C6373008025CD /* clickster.js */; };
+		E6C35650257C6373008025CD /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = E6C35651257C6373008025CD /* background.js */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -59,12 +59,12 @@
 		E6C35636257C6373008025CD /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
 		E6C35638257C6373008025CD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		E6C35639257C6373008025CD /* Clickster_Extension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Clickster_Extension.entitlements; sourceTree = "<group>"; };
-		E6C35644257C6373008025CD /* popup */ = {isa = PBXFileReference; lastKnownFileType = folder; name = popup; path = ../../popup; sourceTree = "<group>"; };
-		E6C35645257C6373008025CD /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; name = LICENSE; path = ../../LICENSE; sourceTree = "<group>"; };
-		E6C35646257C6373008025CD /* Clickster */ = {isa = PBXFileReference; lastKnownFileType = text; path = Clickster; sourceTree = SOURCE_ROOT; };
-		E6C35647257C6373008025CD /* icons */ = {isa = PBXFileReference; lastKnownFileType = folder; name = icons; path = ../../icons; sourceTree = "<group>"; };
-		E6C35648257C6373008025CD /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = manifest.json; path = ../../manifest.json; sourceTree = "<group>"; };
-		E6C35649257C6373008025CD /* clickster.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = clickster.js; path = ../../clickster.js; sourceTree = "<group>"; };
+		E6C35644257C6373008025CD /* popup */ = {isa = PBXFileReference; lastKnownFileType = folder; name = popup; path = ../../dist/safari/popup; sourceTree = "<group>"; };
+		E6C35645257C6373008025CD /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; name = LICENSE; path = ../../dist/safari/LICENSE; sourceTree = "<group>"; };
+		E6C35647257C6373008025CD /* icons */ = {isa = PBXFileReference; lastKnownFileType = folder; name = icons; path = ../../dist/safari/icons; sourceTree = "<group>"; };
+		E6C35648257C6373008025CD /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = manifest.json; path = ../../dist/safari/manifest.json; sourceTree = "<group>"; };
+		E6C35649257C6373008025CD /* clickster.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = clickster.js; path = ../../dist/safari/clickster.js; sourceTree = "<group>"; };
+		E6C35651257C6373008025CD /* background.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = background.js; path = ../../dist/safari/background.js; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -142,10 +142,10 @@
 			children = (
 				E6C35644257C6373008025CD /* popup */,
 				E6C35645257C6373008025CD /* LICENSE */,
-				E6C35646257C6373008025CD /* Clickster */,
 				E6C35647257C6373008025CD /* icons */,
 				E6C35648257C6373008025CD /* manifest.json */,
 				E6C35649257C6373008025CD /* clickster.js */,
+				E6C35651257C6373008025CD /* background.js */,
 			);
 			name = Resources;
 			path = "Clickster Extension";
@@ -242,9 +242,9 @@
 			files = (
 				E6C3564B257C6373008025CD /* LICENSE in Resources */,
 				E6C3564F257C6373008025CD /* clickster.js in Resources */,
+				E6C35650257C6373008025CD /* background.js in Resources */,
 				E6C3564D257C6373008025CD /* icons in Resources */,
 				E6C3564E257C6373008025CD /* manifest.json in Resources */,
-				E6C3564C257C6373008025CD /* Clickster in Resources */,
 				E6C3564A257C6373008025CD /* popup in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -342,7 +342,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -397,7 +397,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = macosx;
@@ -411,7 +411,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = "Clickster Extension/Clickster_Extension.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEVELOPMENT_TEAM = V4FL6SW725;
 				INFOPLIST_FILE = "Clickster Extension/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -419,8 +419,8 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 10.14;
-				MARKETING_VERSION = 1.1.0;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 2.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.shortman.Clickster.Extension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -433,7 +433,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = "Clickster Extension/Clickster_Extension.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEVELOPMENT_TEAM = V4FL6SW725;
 				INFOPLIST_FILE = "Clickster Extension/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -441,8 +441,8 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 10.14;
-				MARKETING_VERSION = 1.1.0;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 2.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.shortman.Clickster.Extension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -459,15 +459,15 @@
 				CODE_SIGN_ENTITLEMENTS = Clickster/Clickster.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEVELOPMENT_TEAM = V4FL6SW725;
 				INFOPLIST_FILE = Clickster/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 10.14;
-				MARKETING_VERSION = 1.1.0;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 2.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.shortman.Clickster;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -483,15 +483,15 @@
 				CODE_SIGN_ENTITLEMENTS = Clickster/Clickster.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEVELOPMENT_TEAM = V4FL6SW725;
 				INFOPLIST_FILE = Clickster/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 10.14;
-				MARKETING_VERSION = 1.1.0;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 2.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.shortman.Clickster;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;

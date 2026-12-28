@@ -53,7 +53,9 @@ async function buildChromeDriver() {
   options.excludeSwitches("disable-extensions");
   // Use Chrome for Testing, which permits --load-extension (consumer Chrome —
   // local or on CI runners — blocks it outright).
-  options.setBrowserVersion("stable");
+  // If the installed consumer Chrome is the current stable, Selenium picks that
+  // one; set CHROME_VERSION to a Chrome for Testing version to avoid it.
+  options.setBrowserVersion(process.env.CHROME_VERSION || "stable");
   options.setPageLoadStrategy("none");
   return new Builder()
     .forBrowser(Browser.CHROME)
@@ -93,6 +95,10 @@ async function buildFirefoxDriver() {
   if (firefoxBinary) {
     options.setBinary(firefoxBinary);
   }
+  // Newer Firefox refuses to navigate to moz-extension:// pages without this.
+  // geckodriver's --allow-system-access sets it too, but not in the version
+  // pinned here. Firefox inherits it through geckodriver.
+  process.env.MOZ_REMOTE_ALLOW_SYSTEM_ACCESS = "1";
   builder.setFirefoxService(new firefox.ServiceBuilder(ensureGeckodriver()));
   const driver = await builder.build();
 
@@ -117,15 +123,29 @@ export async function navigateTo(driver, url, readyLocator, timeoutMs = 15000) {
     // about:blank in a fresh tab may have no body yet; nothing to go stale.
   }
   await driver.get(url);
+  // While Firefox swaps documents, touching the old one can fail with "can't
+  // access dead object" instead of a stale-element error. Both mean it's gone.
+  const settled = (check, ifDead) =>
+    driver.wait(async () => {
+      try {
+        return await check();
+      } catch (e) {
+        if (/dead object/.test(e.message)) return ifDead;
+        throw e;
+      }
+    }, timeoutMs);
   if (sentinel) {
-    await driver.wait(until.stalenessOf(sentinel), timeoutMs);
+    await settled(() => until.stalenessOf(sentinel).fn(driver), true);
   }
-  await driver.wait(until.elementLocated(readyLocator), timeoutMs);
+  await settled(
+    async () => (await driver.findElements(readyLocator)).length > 0,
+    false
+  );
   // Classic scripts (popup.js / fixture scripts) have all executed once
   // readyState is complete — only then are click listeners attached.
-  await driver.wait(
+  await settled(
     () => driver.executeScript("return document.readyState === 'complete';"),
-    timeoutMs
+    false
   );
 }
 

@@ -9,13 +9,13 @@ import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { STORE_FILES, firefoxNarrow, stageDir } from "./store-manifest.mjs";
+import { FILES, firefoxNarrow, stageDir } from "./store-manifest.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const mv2 = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8"));
 
 const storeDir = join(root, "dist", "firefox-store");
-stageDir(root, storeDir, firefoxNarrow(mv2), STORE_FILES);
+stageDir(root, storeDir, firefoxNarrow(mv2), FILES);
 execSync(
   `cd '${storeDir}' && rm -f ../clickster-firefox.zip && zip -rq ../clickster-firefox.zip .`
 );

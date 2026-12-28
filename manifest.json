@@ -1,11 +1,15 @@
 {
   "manifest_version": 2,
   "name": "Clickster",
-  "version": "2.0.2",
+  "version": "2.1.0",
   "browser_specific_settings": {
     "gecko": {
       "id": "{d9a80c5d-e4ea-4d11-8437-aedf73f2028b}",
-      "data_collection_permissions": { "required": ["none"] }
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
     }
   },
   "description": "Auto-click any element — or a point on a canvas/game — at a rate you choose, with multiple targets at once.",
@@ -16,9 +20,13 @@
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
+      "matches": [
+        "<all_urls>"
+      ],
       "all_frames": true,
-      "js": ["clickster.js"]
+      "js": [
+        "clickster.js"
+      ]
     }
   ],
   "browser_action": {
@@ -26,5 +34,22 @@
     "default_title": "Clickster",
     "default_popup": "popup/popup.html"
   },
-  "permissions": ["<all_urls>", "storage"]
+  "permissions": [
+    "<all_urls>",
+    "storage"
+  ],
+  "commands": {
+    "toggle-clicking": {
+      "suggested_key": {
+        "default": "Alt+Shift+C"
+      },
+      "description": "Start or stop clicking on this tab"
+    }
+  },
+  "background": {
+    "scripts": [
+      "background.js"
+    ],
+    "persistent": true
+  }
 }

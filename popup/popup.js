@@ -6,6 +6,9 @@ const browser = isChrome ? chrome : window["browser"];
 // load this page as a tab with ?tabId=<target> to pin which tab gets messaged.
 const testTabId = new URLSearchParams(window.location.search).get("tabId");
 
+const isSafari = window.location.protocol === "safari-web-extension:";
+document.documentElement.classList.toggle("safari", isSafari);
+
 const HOST_ORIGINS = ["*://*/*"];
 
 // The tab to message: the one pinned by ?tabId in tests, else the active tab.
@@ -69,13 +72,21 @@ function sendRuntime(message) {
 // for the broad dev/E2E build, which has no background worker and auto-injects
 // the content script via the manifest.
 async function armSelection() {
+  let answered = null;
   if (browser.permissions && browser.permissions.request) {
+    // Asked first: browsers only allow it straight after the click.
+    // Rejects if the origin isn't optional in this build, or on dismissal.
     try {
-      await browser.permissions.request({ origins: HOST_ORIGINS });
+      answered = Promise.resolve(
+        browser.permissions.request({ origins: HOST_ORIGINS })
+      ).catch(() => {});
     } catch (e) {
-      // Origin isn't optional in this build, or the prompt was dismissed.
+      answered = null;
     }
   }
+  // Safari can close the popup to show its prompt, which would end this
+  // function here. activeTab already covers this page, so don't wait for it.
+  if (!isSafari) await answered;
   let armed = false;
   try {
     const message = { clicksterArm: true };
@@ -89,6 +100,7 @@ async function armSelection() {
   if (!armed) {
     send("SELECT_ELEMENT_CLICKED");
   }
+  await answered;
   window.close();
 }
 
@@ -114,6 +126,35 @@ defaultInput.addEventListener("change", () =>
   send({ setDefaultInterval: { seconds: defaultInput.value } })
 );
 
+const sequenceToggle = document.getElementById("sequence-toggle");
+sequenceToggle.addEventListener("change", () =>
+  send({ setSequence: sequenceToggle.checked })
+);
+
+// Show the shortcut the user actually has; browsers let them change or clear it.
+async function showShortcut() {
+  if (!browser.commands || !browser.commands.getAll) return;
+  const commands = await (isChrome
+    ? new Promise((resolve) => browser.commands.getAll(resolve))
+    : browser.commands.getAll());
+  const toggle = commands.find((c) => c.name === "toggle-clicking");
+  if (!toggle) return;
+  document.getElementById("shortcut").textContent =
+    toggle.shortcut || "not set";
+  document.getElementById("shortcut-row").classList.remove("hidden");
+}
+showShortcut().catch(() => {});
+
+// Opens a form the user fills in and submits; nothing is sent from here.
+document.getElementById("report-link").href =
+  "https://github.com/david-shortman/clickster/issues/new?" +
+  new URLSearchParams({
+    title: "Doesn't work on: ",
+    body:
+      "Page (leave out anything private):\n\nWhat I tried to click:\n\n" +
+      "What happened:\n\nBrowser:\n",
+  });
+
 const list = document.getElementById("targets-list");
 let renderedIds = "";
 
@@ -124,6 +165,9 @@ function buildRow(target) {
 
   const head = document.createElement("div");
   head.className = "target-head";
+
+  const step = document.createElement("span");
+  step.className = "step hidden";
 
   const label = document.createElement("span");
   label.className = "target-label";
@@ -144,6 +188,15 @@ function buildRow(target) {
     })
   );
 
+  const upBtn = document.createElement("button");
+  upBtn.className = "icon-btn up-btn hidden";
+  upBtn.textContent = "\u2191";
+  upBtn.title = "Click earlier";
+  upBtn.setAttribute("aria-label", "Click earlier");
+  upBtn.addEventListener("click", () =>
+    send({ moveTarget: { id: target.id, delta: -1 } })
+  );
+
   const removeBtn = document.createElement("button");
   removeBtn.className = "icon-btn remove-btn";
   removeBtn.textContent = "\u2715";
@@ -151,7 +204,7 @@ function buildRow(target) {
   removeBtn.setAttribute("aria-label", "Remove target");
   removeBtn.addEventListener("click", () => send({ removeTargetId: target.id }));
 
-  head.append(label, showBtn, pauseBtn, removeBtn);
+  head.append(step, label, showBtn, pauseBtn, upBtn, removeBtn);
 
   const stats = document.createElement("div");
   stats.className = "target-stats";
@@ -171,31 +224,94 @@ function buildRow(target) {
   freqInput.addEventListener("change", () =>
     send({ setTargetInterval: { id: target.id, seconds: freqInput.value } })
   );
+  const freqWord = document.createElement("span");
+  freqWord.className = "freq-word";
   freq.append(
-    document.createTextNode("every "),
+    freqWord,
     freqInput,
     document.createTextNode(" s")
   );
 
-  row.append(head, stats, freq);
+  const limits = document.createElement("div");
+  limits.className = "limits";
+  const maxInput = document.createElement("input");
+  maxInput.type = "number";
+  maxInput.min = "1";
+  maxInput.placeholder = "\u221E";
+  maxInput.className = "max-input";
+  maxInput.setAttribute("aria-label", "Stop after this many clicks");
+  maxInput.addEventListener("change", () =>
+    send({ setTargetLimits: { id: target.id, maxClicks: maxInput.value } })
+  );
+  const goneLabel = document.createElement("label");
+  goneLabel.title = "Stop when this disappears from the page for 5 seconds";
+  const goneInput = document.createElement("input");
+  goneInput.type = "checkbox";
+  goneInput.className = "gone-input";
+  goneInput.addEventListener("change", () =>
+    send({ setTargetLimits: { id: target.id, stopWhenGone: goneInput.checked } })
+  );
+  goneLabel.append(goneInput, document.createTextNode("or when gone"));
+  limits.append(
+    document.createTextNode("stop after "),
+    maxInput,
+    document.createTextNode(" clicks"),
+    goneLabel
+  );
+
+  row.append(head, stats, freq, limits);
   return row;
 }
 
-function updateRow(row, target) {
-  row.dataset.paused = target.paused ? "true" : "false";
-  row.querySelector(".count").textContent = target.clickCount + " clicks";
-  row.querySelector(".countdown").textContent = target.paused
-    ? "paused"
-    : "next in " + ((target.nextClickMs || 0) / 1000).toFixed(1) + "s";
+// Say what's wrong instead of counting down to a click that can't happen.
+function progressText(target, state) {
+  if (target.paused) return "paused";
+  if (target.status === "done") return "finished";
+  if (target.status === "disabled") return "waiting: it's disabled";
+  if (target.status === "missing") return "not found on this page";
+  if (target.status === "blocked") return "covered by something";
+  // Nothing is counting down until Start is pressed.
+  if (!state.enabled) return "ready";
+  if (target.nextClickMs == null) return "waiting its turn";
+  return "next in " + (target.nextClickMs / 1000).toFixed(1) + "s";
+}
+
+function updateRow(row, target, state) {
+  // A finished target gets the same button: "resume" runs it again.
+  const resting = target.paused || target.status === "done";
+  row.dataset.paused = resting ? "true" : "false";
+  row.querySelector(".count").textContent =
+    target.clickCount + (target.clickCount === 1 ? " click" : " clicks");
+  const countdown = row.querySelector(".countdown");
+  countdown.textContent = progressText(target, state);
+  countdown.classList.toggle(
+    "problem",
+    !target.paused &&
+      (target.status === "missing" || target.status === "blocked")
+  );
+  const step = row.querySelector(".step");
+  step.textContent = target.step || "";
+  step.classList.toggle("hidden", !target.step);
+  row
+    .querySelector(".up-btn")
+    .classList.toggle("hidden", !target.step || target.step === 1);
+  row.querySelector(".freq-word").textContent = target.step
+    ? "wait "
+    : "every ";
   const pauseBtn = row.querySelector(".pause-btn");
-  pauseBtn.textContent = target.paused ? "\u25B6" : "\u23F8";
-  pauseBtn.title = target.paused ? "Resume" : "Pause";
-  pauseBtn.setAttribute("aria-label", target.paused ? "Resume" : "Pause");
+  pauseBtn.textContent = resting ? "\u25B6" : "\u23F8";
+  pauseBtn.title = resting ? "Resume" : "Pause";
+  pauseBtn.setAttribute("aria-label", resting ? "Resume" : "Pause");
   // Don't clobber the field while the user is editing it.
   const freqInput = row.querySelector(".freq-input");
   if (document.activeElement !== freqInput) {
     freqInput.value = target.intervalSeconds;
   }
+  const maxInput = row.querySelector(".max-input");
+  if (document.activeElement !== maxInput) {
+    maxInput.value = target.maxClicks || "";
+  }
+  row.querySelector(".gone-input").checked = !!target.stopWhenGone;
 }
 
 function renderState(state) {
@@ -209,6 +325,11 @@ function renderState(state) {
     .classList.toggle("hidden", !state.enabled);
   document.getElementById("start-btn").classList.toggle("hidden", state.enabled);
   document.getElementById("stop-btn").classList.toggle("hidden", !state.enabled);
+
+  document
+    .getElementById("sequence-row")
+    .classList.toggle("hidden", !state.canSequence);
+  sequenceToggle.checked = !!state.sequence;
 
   // Reflect the stored default rate, but don't clobber the field mid-edit.
   if (
@@ -226,7 +347,7 @@ function renderState(state) {
   }
   state.targets.forEach((t) => {
     const row = list.querySelector('[data-id="' + t.id + '"]');
-    if (row) updateRow(row, t);
+    if (row) updateRow(row, t, state);
   });
 }
 
@@ -241,7 +362,13 @@ function renderMerged() {
   const fresh = [...frameStates.entries()]
     .filter(([, v]) => now - v.ts < FRAME_STALE_MS)
     .sort((a, b) => a[0] - b[0]); // top frame (0) first
-  const merged = { enabled: false, defaultIntervalSeconds: null, targets: [] };
+  const merged = {
+    enabled: false,
+    defaultIntervalSeconds: null,
+    sequence: false,
+    canSequence: false,
+    targets: [],
+  };
   for (const [, v] of fresh) {
     if (v.state.enabled) merged.enabled = true;
     if (
@@ -250,7 +377,14 @@ function renderMerged() {
     ) {
       merged.defaultIntervalSeconds = v.state.defaultIntervalSeconds;
     }
-    if (v.state.targets) merged.targets.push(...v.state.targets);
+    const frameTargets = v.state.targets || [];
+    // A sequence runs within one frame, so steps are numbered per frame.
+    const inSequence = !!v.state.sequence && frameTargets.length > 1;
+    if (inSequence) merged.sequence = true;
+    if (frameTargets.length > 1) merged.canSequence = true;
+    frameTargets.forEach((t, i) =>
+      merged.targets.push(inSequence ? { ...t, step: i + 1 } : t)
+    );
   }
   renderState(merged);
 }

@@ -82,6 +82,16 @@ describe("clickster popup", () => {
     expect(hidden("empty-state")).toBe(true);
   });
 
+  it("doesn't count down while stopped, and says 1 click", () => {
+    emitState({
+      enabled: false,
+      targets: [makeTarget({ clickCount: 1, nextClickMs: 1000 })],
+    });
+    const row = document.querySelector(".target");
+    expect(row.querySelector(".countdown").textContent).toBe("ready");
+    expect(row.querySelector(".count").textContent).toBe("1 click");
+  });
+
   it("does not render the CSS selector anywhere", () => {
     emitState({
       enabled: true,
@@ -307,6 +317,53 @@ describe("clickster popup", () => {
     });
     expect(document.querySelector(".target")).toBe(firstRow); // same node, updated
     expect(firstRow.querySelector(".count").textContent).toContain("12");
+  });
+
+  it("says why a target isn't being clicked", () => {
+    emitState({
+      enabled: true,
+      targets: [
+        makeTarget({ id: 1, status: "missing" }),
+        makeTarget({ id: 2, status: "blocked" }),
+      ],
+    });
+    const text = [...document.querySelectorAll(".countdown")].map((e) => e.textContent);
+    expect(text).toEqual(["not found on this page", "covered by something"]);
+  });
+
+  it("sets stop limits, and a finished target can be run again", async () => {
+    emitState({ enabled: true, targets: [makeTarget({ maxClicks: 5, status: "done" })] });
+    expect(document.querySelector(".countdown").textContent).toBe("finished");
+    const max = document.querySelector(".max-input");
+    expect(max.value).toBe("5");
+    max.value = "9";
+    max.dispatchEvent(new Event("change"));
+    document.querySelector(".gone-input").click();
+    document.querySelector(".pause-btn").click();
+    await flushMicrotasks();
+    const sent = browser.tabs.sendMessage.mock.calls.map((c) => c[1]);
+    expect(sent).toContainEqual({ setTargetLimits: { id: 3, maxClicks: "9" } });
+    expect(sent).toContainEqual({ setTargetLimits: { id: 3, stopWhenGone: true } });
+    expect(sent).toContainEqual({ pauseTarget: { id: 3, paused: false } });
+  });
+
+  it("offers a sequence with two targets, numbers the steps and reorders", async () => {
+    emitState({ enabled: false, targets: [makeTarget({ id: 1 })] });
+    expect(hidden("sequence-row")).toBe(true);
+    const targets = [makeTarget({ id: 1 }), makeTarget({ id: 2 })];
+    emitState({ enabled: false, targets });
+    expect(hidden("sequence-row")).toBe(false);
+    document.getElementById("sequence-toggle").click();
+    await flushMicrotasks();
+    expect(browser.tabs.sendMessage).toHaveBeenCalledWith(TAB_ID, { setSequence: true });
+
+    emitState({ enabled: false, sequence: true, targets });
+    expect([...document.querySelectorAll(".step")].map((e) => e.textContent)).toEqual(["1", "2"]);
+    document.querySelectorAll(".up-btn")[1].click();
+    await flushMicrotasks();
+    expect(browser.tabs.sendMessage).toHaveBeenCalledWith(TAB_ID, {
+      moveTarget: { id: 2, delta: -1 },
+    });
   });
 });
 

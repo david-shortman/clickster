@@ -3,7 +3,7 @@
 <title>Clickster store shots</title>
 <!--
   Store-listing screenshot studio.
-  Renders one 1280x800 scene per load, chosen via ?scene=N&browser=chrome|firefox.
+  Renders one 1280x800 scene per load, chosen via ?scene=N&browser=chrome|firefox|safari.
   The popup markup/CSS and on-page overlays are copied verbatim from
   popup/popup.html and clickster.js so the shots match the shipped extension.
   Scenes: 1 element ring, 2 single target popup, 3 canvas crosshair, 4 many targets.
@@ -98,6 +98,8 @@
   }
   .toolbar.chrome { background: #dee1e6; }
   .toolbar.firefox { background: #f0f0f4; }
+  .toolbar.safari { background: #f6f6f6; }
+  .toolbar.safari .omni { border-radius: 8px; justify-content: center; background: #e9e9eb; }
   .lights { display: flex; gap: 7px; }
   .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
   .lights .r { background: #ff5f57; } .lights .y { background: #febc2e; } .lights .g { background: #28c840; }
@@ -157,6 +159,8 @@
   .ck .target-stats { display: flex; gap: 14px; margin: 7px 0 8px; font-size: 12px; color: #cfc8f5; }
   .ck .freq { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #9189c0; }
   .ck .freq input { width: 44px; text-align: center; border: none; border-radius: 4px; padding: 3px; font-size: 12px; }
+  .ck .step { flex: none; min-width: 18px; height: 18px; line-height: 18px; border-radius: 9px; background: #2c90fc; color: #fff; font-size: 11px; font-weight: bold; text-align: center; }
+  .ck .sequence-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #cfc8f5; margin: 0 2px 8px; }
   .ck .header-row { display: flex; align-items: center; gap: 8px; }
 
   /* ---- scene 1: webpage with a ringed button ---- */
@@ -223,7 +227,9 @@
   const ICON = "../../icons/512.png";
   const params = new URLSearchParams(location.search);
   const scene = Number(params.get("scene") || 1);
-  const browser = params.get("browser") === "firefox" ? "firefox" : "chrome";
+  const browser = ["firefox", "safari"].includes(params.get("browser"))
+    ? params.get("browser")
+    : "chrome";
 
   // Rainbow arrow cursor, matching the promo_1 aesthetic.
   function cursorSVG() {
@@ -261,6 +267,13 @@
         ${chromeMenu()}
       </div>`;
     }
+    if (browser === "safari") {
+      return `<div class="toolbar safari">
+        <div class="lights"><i class="r"></i><i class="y"></i><i class="g"></i></div>
+        <div class="ext-btn" style="order:3"><img src="${ICON}" alt=""></div>
+        <div class="omni">${omniIcon()}<span>${url}</span></div>
+      </div>`;
+    }
     return `<div class="toolbar firefox">
       <div class="lights"><i class="r"></i><i class="y"></i><i class="g"></i></div>
       <div class="omni">${omniIcon()}<span>${url}</span></div>
@@ -270,20 +283,22 @@
   }
 
   // ---- popup builders (mirror popup.js output) ----
-  function targetRow({label, count, countdown, every, paused}) {
+  function targetRow({label, count, countdown, every, paused, step, max, gone}) {
     const pauseIco = paused ? "▶" : "⏸";
     return `<div class="target">
       <div class="target-head">
+        ${step ? `<span class="step">${step}</span>` : ""}
         <span class="target-label">${label}</span>
         <button class="icon-btn">\u{1F441}</button>
         <button class="icon-btn">${pauseIco}</button>
         <button class="icon-btn remove-btn">✕</button>
       </div>
       <div class="target-stats"><span>${count} clicks</span><span>${countdown}</span></div>
-      <div class="freq">every <input value="${every}"> s</div>
+      <div class="freq">${step ? "wait" : "every"} <input value="${every}"> s</div>
+      <div class="freq" style="margin-top:7px">stop after <input value="${max || "∞"}"> clicks<label style="margin-left:auto;display:flex;align-items:center;gap:4px"><input type="checkbox" style="width:auto;margin:0" ${gone ? "checked" : ""}>or when gone</label></div>
     </div>`;
   }
-  function popup(rows, {running}) {
+  function popup(rows, {running, sequence}) {
     return `<div class="ck">
       <div class="header-row">
         <img src="${ICON}" width="26" height="26" alt="">
@@ -291,6 +306,7 @@
         ${running ? '<span class="running-badge">running</span>' : ''}
       </div>
       <div class="divider"></div>
+      ${sequence ? '<label class="sequence-row"><input type="checkbox" checked> Click in order, one at a time</label>' : ""}
       <div>${rows}</div>
       <button class="ghost">+ Add another target</button>
       <button class="primary">${running ? 'Stop' : 'Start'}</button>
@@ -368,6 +384,17 @@
           targetRow({label:"Buy upgrade", count:"312", countdown:"next in 3.4s", every:"5", paused:false}) +
           targetRow({label:"Spin wheel", count:"45", countdown:"paused", every:"2", paused:true}),
           {running:true})}</div></div>`
+    },
+    5: {
+      capSide: "cap-left",
+      eyebrow: "Click in order",
+      h1: 'Click this,<br>then <span class="rainbow">that</span>',
+      sub: "Line up the steps. Clickster waits for each button to appear, clicks it, then moves to the next.",
+      art: () => `<div class="browser">${toolbar()}<div class="viewport" style="background:linear-gradient(160deg,#241060,#120536)">
+      </div><div class="popup-anchor">${popup(
+          targetRow({step:1, label:"Next lesson", count:"14", countdown:"waiting its turn", every:"5", gone:true}) +
+          targetRow({step:2, label:"Continue", count:"13", countdown:"next in 1.2s", every:"2"}),
+          {running:true, sequence:true})}</div></div>`
     }
   };
 
