@@ -95,7 +95,12 @@ async function buildFirefoxDriver() {
   if (firefoxBinary) {
     options.setBinary(firefoxBinary);
   }
-  builder.setFirefoxService(new firefox.ServiceBuilder(ensureGeckodriver()));
+  // Newer Firefox refuses to navigate to moz-extension:// pages without this.
+  builder.setFirefoxService(
+    new firefox.ServiceBuilder(ensureGeckodriver()).addArguments(
+      "--allow-system-access"
+    )
+  );
   const driver = await builder.build();
 
   // Temporary install accepts our unsigned zip on stock Firefox — the same
