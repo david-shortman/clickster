@@ -8,7 +8,17 @@
 **Privacy policy URL:** https://github.com/david-shortman/clickster/blob/main/PRIVACY_POLICY.md
 **App privacy answer:** Data Not Collected
 
+## Summary (Firefox, live December 28)
+
+Free, open-source auto clicker. Pick the exact button, how often, and when to stop. No ads, no tracking, no account.
+
 ## Description
+
+Clicks exactly what you choose, and nothing else.
+
+Clickster is a free, open-source tool, made as a public good. You pick the button, how often to click it and when to stop, and it does just that.
+
+No ads, no tracking, no account, nothing to sell you. It can only see the page you're on, unless you allow more.
 
 Some pages make you click the same button over and over. Clickster does it for you.
 
