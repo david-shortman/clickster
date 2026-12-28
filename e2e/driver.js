@@ -96,11 +96,10 @@ async function buildFirefoxDriver() {
     options.setBinary(firefoxBinary);
   }
   // Newer Firefox refuses to navigate to moz-extension:// pages without this.
-  builder.setFirefoxService(
-    new firefox.ServiceBuilder(ensureGeckodriver()).addArguments(
-      "--allow-system-access"
-    )
-  );
+  // geckodriver's --allow-system-access sets it too, but not in the version
+  // pinned here. Firefox inherits it through geckodriver.
+  process.env.MOZ_REMOTE_ALLOW_SYSTEM_ACCESS = "1";
+  builder.setFirefoxService(new firefox.ServiceBuilder(ensureGeckodriver()));
   const driver = await builder.build();
 
   // Temporary install accepts our unsigned zip on stock Firefox — the same
