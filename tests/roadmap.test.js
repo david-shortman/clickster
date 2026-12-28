@@ -214,6 +214,7 @@ describe("missing targets, sequences and status", () => {
       vi.advanceTimersByTime(5000);
       expect(one.clicks).toBe(3);
       expect(store[SITE_KEY].enabled).toBe(false);
+      expect(state().targets[0]).toMatchObject({ status: "done", clickCount: 3 });
       browser.emit("START_CLICKING");
       vi.advanceTimersByTime(5000);
       expect(one.clicks).toBe(6);

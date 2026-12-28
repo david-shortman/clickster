@@ -258,9 +258,9 @@ function progressText(target, state) {
   if (target.status === "disabled") return "waiting: it's disabled";
   if (target.status === "missing") return "not found on this page";
   if (target.status === "blocked") return "covered by something";
+  // Nothing is counting down until Start is pressed.
+  if (!state.enabled) return "ready";
   if (target.nextClickMs == null) return "waiting its turn";
-  // In a sequence, stopped targets have no countdown worth showing.
-  if (target.step && !state.enabled) return "ready";
   return "next in " + (target.nextClickMs / 1000).toFixed(1) + "s";
 }
 
@@ -268,7 +268,8 @@ function updateRow(row, target, state) {
   // A finished target gets the same button: "resume" runs it again.
   const resting = target.paused || target.status === "done";
   row.dataset.paused = resting ? "true" : "false";
-  row.querySelector(".count").textContent = target.clickCount + " clicks";
+  row.querySelector(".count").textContent =
+    target.clickCount + (target.clickCount === 1 ? " click" : " clicks");
   const countdown = row.querySelector(".countdown");
   countdown.textContent = progressText(target, state);
   countdown.classList.toggle(

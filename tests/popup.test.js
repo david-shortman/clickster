@@ -82,6 +82,16 @@ describe("clickster popup", () => {
     expect(hidden("empty-state")).toBe(true);
   });
 
+  it("doesn't count down while stopped, and says 1 click", () => {
+    emitState({
+      enabled: false,
+      targets: [makeTarget({ clickCount: 1, nextClickMs: 1000 })],
+    });
+    const row = document.querySelector(".target");
+    expect(row.querySelector(".countdown").textContent).toBe("ready");
+    expect(row.querySelector(".count").textContent).toBe("1 click");
+  });
+
   it("does not render the CSS selector anywhere", () => {
     emitState({
       enabled: true,

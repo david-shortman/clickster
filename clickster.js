@@ -1277,7 +1277,8 @@ function sendState() {
         id: t.id,
         label: t.label,
         intervalSeconds: t.intervalMs / 1000,
-        clickCount: t.clickCount,
+        // A reload resets clickCount but not the run a limit counts against.
+        clickCount: Math.max(t.clickCount, t.runCount),
         paused: t.paused,
         maxClicks: t.maxClicks,
         stopWhenGone: t.stopWhenGone,

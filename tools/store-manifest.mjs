@@ -84,8 +84,19 @@ export function firefoxNarrow(mv2) {
 // Safari (Xcode project). Same shape as the Chrome store build: Safari runs MV3
 // workers and has its own per-site permission prompts.
 export function safari(mv2) {
+  const manifest = chromeNarrow(mv2);
   return {
-    ...chromeNarrow(mv2),
+    ...manifest,
+    // Safari flattens toolbar icons to one colour, which turns the normal
+    // icon's background into a grey tile. Give it a bare arrow.
+    action: {
+      ...manifest.action,
+      default_icon: {
+        16: "icons/toolbar-16.png",
+        32: "icons/toolbar-32.png",
+        48: "icons/toolbar-48.png",
+      },
+    },
     browser_specific_settings: { safari: { strict_min_version: "16.4" } },
   };
 }
