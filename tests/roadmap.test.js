@@ -232,6 +232,55 @@ describe("missing targets, sequences and status", () => {
       });
     });
 
+    it("never moves on to a row with a different id", async () => {
+      const removed = [];
+      const addRow = (id) => {
+        const li = document.createElement("li");
+        li.id = id;
+        const b = document.createElement("button");
+        b.textContent = "Delete";
+        b.getBoundingClientRect = () => ({
+          left: 0,
+          top: [...document.querySelectorAll("button")].indexOf(b) * 50,
+          width: 100,
+          height: 40,
+        });
+        b.addEventListener("click", () => {
+          removed.push(id);
+          li.remove();
+        });
+        li.append(b);
+        document.body.append(li);
+      };
+      addRow("m1");
+      addRow("m2");
+      await load({ enabled: false, targets: [] });
+      pick(document.querySelector("#m1 > button"));
+      browser.emit("START_CLICKING");
+      vi.advanceTimersByTime(10000);
+      expect(removed).toEqual(["m1"]);
+      expect(state().targets[0].status).toBe("missing");
+
+      // The same for a target saved by 2.1.0 whose row went before this load.
+      await load({
+        targets: [{ ...saved("m1"), selector: "#m1 > button", fingerprint: print("Delete") }],
+      });
+      vi.advanceTimersByTime(10000);
+      expect(removed).toEqual(["m1"]);
+    });
+
+    it("still finds a button that moved within the same id", async () => {
+      document.body.innerHTML = '<div id="feed"><p></p></div>';
+      const one = addButton("", 0);
+      one.textContent = "Load more";
+      document.getElementById("feed").append(one);
+      await load({
+        targets: [{ ...saved("x"), selector: "#feed > div > button", fingerprint: print("Load more") }],
+      });
+      vi.advanceTimersByTime(3000);
+      expect(one.clicks).toBeGreaterThan(0);
+    });
+
     it("picking doesn't reach the page, and later clicks do", async () => {
       const one = addButton("one", 0);
       await load({ enabled: false, targets: [] });
