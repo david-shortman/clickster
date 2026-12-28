@@ -1,4 +1,4 @@
-# Store listing, 2.1.1
+# Store listing, 2.2.0
 
 **Name:** Clickster
 **Subtitle (App Store, 30 max):** Auto-click any web page
@@ -44,6 +44,13 @@ PRIVATE
 No account, no analytics, no server. Your targets stay on your device. Open source.
 
 Some sites don't allow automated clicking. Check their rules first. Clickster works on web pages only, not desktop apps.
+
+## What's new in 2.2.0
+
+• Lists where each row has its own id: tick "then the next one like it in the list" to work down the list. Off unless you ask, and it never goes back up
+• After a reload, your targets come back in the popup, stopped, with a note saying why
+• Fixed: after a reload without all-sites access, the shortcut didn't start clicking
+• In Chrome, the popup says that background tabs are slowed down
 
 ## What's new in 2.1.1
 

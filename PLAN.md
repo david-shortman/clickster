@@ -28,10 +28,10 @@ Firefox on every pull request. `npm run test:safari` runs the main flow in Safar
 | "Next" in a course | Clicked while disabled | Passes: waits until enabled |
 | "Load more", button rebuilt by the page | Clicked the wrong thing | Passes |
 | "Load more" inside a web component | Counted clicks that did nothing | Passes |
-| Bulk delete with confirm | Stuck when each row has its own id | Passes, including rows with their own ids (Release 2, not yet released) |
+| Bulk delete with confirm | Stuck when each row has its own id | Passes, including rows with their own ids (2.2.0, not yet released) |
 | Sparing sore hands | Unknown | Unknown: nobody has tried it for this |
 
-**Score: 5 of 6 in 2.1.0, 6 of 6 on the Release 2 branch.** These are test pages, not real sites, so the chore log
+**Score: 5 of 6 in 2.1.0, 6 of 6 in 2.2.0.** These are test pages, not real sites, so the chore log
 and reports matter too.
 
 ## Problems to fix
@@ -52,8 +52,8 @@ and reports matter too.
 6. Turn the use-case page into tests that run in Chrome and Firefox.
 
 **Release 2: works on more pages (target January 25).** Items 7 to 9 built
-December 28; not yet released. Also fixes a 2.1.0 bug: with two rows left, each
-with its own id, it went on to delete the second one unasked.
+December 28 as 2.2.0; held until Chrome has approved 2.1.1. (2.1.1 fixed a bug
+where, with two rows left, it went on to delete the second one unasked.)
 
 7. Bulk lists where each row has its own id: offer "the first one like this".
 8. After a reload without all-sites access, the popup probably looks empty even
