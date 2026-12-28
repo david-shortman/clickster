@@ -44,3 +44,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:e2e:chrome
+        env:
+          # The runner's own Chrome refuses --load-extension; a pinned version
+          # makes Selenium download Chrome for Testing instead.
+          CHROME_VERSION: "150"
