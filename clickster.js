@@ -482,6 +482,76 @@ function looksLike(element, target) {
   return isCrosshairTarget(element) || actual.classes === wanted.classes;
 }
 
+// --- Rows with their own ids ---------------------------------------------
+// "Delete" in <li id="msg-1"> is gone for good once that row goes, and the next
+// row's Delete is a different thing. It's only used if the user asks for "the
+// next one like this", and never one from above the row they picked, which they
+// may have skipped on purpose.
+function isShown(element) {
+  return !element.checkVisibility || element.checkVisibility();
+}
+
+// Same job, different row: "Remove Ann" and "Remove Bob" as spoken labels still
+// match on their first word, as long as the visible text is the same.
+function isAlike(element, wanted) {
+  const actual = fingerprintOf(element);
+  if (actual.tag !== wanted.tag || actual.text !== wanted.text) return false;
+  if (actual.name === wanted.name) {
+    return !!(actual.text || actual.name) || actual.classes === wanted.classes;
+  }
+  const verb = (name) => (/\S\s/.test(name) ? name.split(/\s/)[0] : null);
+  return (
+    actual.classes === wanted.classes &&
+    !!verb(wanted.name) &&
+    verb(actual.name) === verb(wanted.name)
+  );
+}
+
+// The one matching element in a row, or null when there's none or it's unclear.
+function alikeIn(row, wanted) {
+  const matches = [row, ...row.querySelectorAll(wanted.tag)].filter(
+    (el) => isAlike(el, wanted) && isShown(el)
+  );
+  return matches.length === 1 ? matches[0] : null;
+}
+
+const rowsOf = (list, tag) =>
+  Array.from(list.children).filter((el) => el.tagName.toLowerCase() === tag);
+
+// Which list an element's row is in, or null if it isn't in one or its rows
+// have no ids (then its place in the list is enough to find the next).
+function listAround(element, wanted) {
+  const root = element.getRootNode();
+  let hasOwnId = false;
+  for (let row = element; row && row !== document.body; row = row.parentElement) {
+    hasOwnId = hasOwnId || hasUniqueId(root, row);
+    const list = row.parentElement;
+    if (!list) return null;
+    const tag = row.tagName.toLowerCase();
+    const rows = rowsOf(list, tag);
+    if (rows.some((other) => other !== row && alikeIn(other, wanted))) {
+      if (!hasOwnId) return null;
+      return {
+        selector: list === document.body ? "body" : cssPathFor(list),
+        tag,
+        index: rows.indexOf(row),
+      };
+    }
+  }
+  return null;
+}
+
+function nextInList(target) {
+  const { selector, tag, index } = target.list;
+  const list = deepQueryAll(selector)[0];
+  if (!list) return null;
+  for (const row of rowsOf(list, tag).slice(index)) {
+    const found = alikeIn(row, target.fingerprint);
+    if (found) return found;
+  }
+  return null;
+}
+
 // The id a selector hangs from ("#msg-1" in "#msg-1 > button"), if any.
 function anchorOf(selector) {
   const first = selector.split(SHADOW_SEPARATOR).pop().split(" > ")[0];
@@ -505,6 +575,8 @@ function findTarget(target, now) {
       looksLike(el, target)
     );
     if (here) return here;
+    // Its row is gone. The last one left is still a different row.
+    if (target.list) return target.nextAlike ? nextInList(target) : null;
     place = deepRoot(target.selector);
   } catch (e) {
     return null;
@@ -565,6 +637,8 @@ function persistSite() {
         fingerprint: t.fingerprint,
         maxClicks: t.maxClicks,
         stopWhenGone: t.stopWhenGone,
+        list: t.list,
+        nextAlike: t.nextAlike,
         // Progress towards the stop limits, so a reload doesn't restart them.
         runCount: t.runCount,
         seen: t.seen,
@@ -624,14 +698,22 @@ function addTarget(element, options) {
     return;
   }
 
+  const fingerprint =
+    options.fingerprint || (element ? fingerprintOf(element) : null);
   const target = {
     id: getNextId(),
     selector: options.selector || cssPathFor(element),
     label: element ? labelFor(element) : options.label || options.selector,
     ref: element,
     intervalMs: options.intervalMs || defaultIntervalMs,
-    fingerprint:
-      options.fingerprint || (element ? fingerprintOf(element) : null),
+    fingerprint,
+    list:
+      options.list !== undefined
+        ? options.list
+        : element
+        ? listAround(element, fingerprint)
+        : null,
+    nextAlike: !!options.nextAlike,
     clickCount: 0,
     maxClicks: options.maxClicks || null,
     stopWhenGone: !!options.stopWhenGone,
@@ -714,6 +796,10 @@ function setTargetLimits(id, limits) {
   if (limits.stopWhenGone !== undefined) {
     target.stopWhenGone = !!limits.stopWhenGone;
     if (!target.stopWhenGone) target.gone = false;
+  }
+  if (limits.nextAlike !== undefined) {
+    target.nextAlike = !!limits.nextAlike;
+    target.lastLookedAt = 0; // look right away
   }
   persistSite();
 }
@@ -1127,6 +1213,7 @@ function stopClicking() {
 }
 
 function start() {
+  stoppedByReload = false;
   setClicksterEnabled(true);
   const now = Date.now();
   targets.forEach((target) => {
@@ -1288,6 +1375,7 @@ function sendState() {
       enabled: clicksterEnabled,
       defaultIntervalSeconds: defaultIntervalMs / 1000,
       sequence: sequenceEnabled,
+      stoppedByReload,
       targets: targets.map((t) => ({
         id: t.id,
         label: t.label,
@@ -1297,6 +1385,8 @@ function sendState() {
         paused: t.paused,
         maxClicks: t.maxClicks,
         stopWhenGone: t.stopWhenGone,
+        hasNextAlike: !!t.list,
+        nextAlike: t.nextAlike,
         status: targetStatus(t),
         nextClickMs: nextClickMs(t, now),
       })),
@@ -1468,6 +1558,9 @@ function isOnPage(entry) {
   }
 }
 
+// True until the next Start: it was running, but a reload stopped it.
+let stoppedByReload = false;
+
 async function init() {
   const data = await storageGet([DEFAULT_KEY, SITE_KEY, ORIGIN_KEY]);
 
@@ -1490,7 +1583,9 @@ async function init() {
     }
   }
 
-  clicksterEnabled = !!site.enabled;
+  // Set by the worker when a reload removed this script (see ensureInjected).
+  stoppedByReload = !!site.enabled && !!window.clicksterWoken;
+  clicksterEnabled = !!site.enabled && !stoppedByReload;
   hideResumeToast = !!site.hideResumeToast;
   sequenceEnabled = !!site.sequence;
   restoreTargetsFrom(site.targets);
@@ -1499,7 +1594,7 @@ async function init() {
 
   // Persist the global default and, on first run, the migrated site record.
   storageSet({ [DEFAULT_KEY]: defaultIntervalMs });
-  if (migrated) persistSite();
+  if ((migrated && targets.length) || stoppedByReload) persistSite();
 
   if (targets.length > 0) {
     startClicking();

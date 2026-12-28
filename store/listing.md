@@ -1,4 +1,4 @@
-# Store listing, 2.1.1
+# Store listing, 2.2.0
 
 **Name:** Clickster
 **Subtitle (App Store, 30 max):** Auto-click any web page
@@ -8,7 +8,17 @@
 **Privacy policy URL:** https://github.com/david-shortman/clickster/blob/main/PRIVACY_POLICY.md
 **App privacy answer:** Data Not Collected
 
+## Summary (Firefox, live December 28)
+
+Free, open-source auto clicker. Pick the exact button, how often, and when to stop. No ads, no tracking, no account.
+
 ## Description
+
+Clicks exactly what you choose, and nothing else.
+
+Clickster is a free, open-source tool, made as a public good. You pick the button, how often to click it and when to stop, and it does just that.
+
+No ads, no tracking, no account, nothing to sell you. It can only see the page you're on, unless you allow more.
 
 Some pages make you click the same button over and over. Clickster does it for you.
 
@@ -34,6 +44,13 @@ PRIVATE
 No account, no analytics, no server. Your targets stay on your device. Open source.
 
 Some sites don't allow automated clicking. Check their rules first. Clickster works on web pages only, not desktop apps.
+
+## What's new in 2.2.0
+
+• Lists where each row has its own id: tick "then the next one like it in the list" to work down the list. Off unless you ask, and it never goes back up
+• After a reload, your targets come back in the popup, stopped, with a note saying why
+• Fixed: after a reload without all-sites access, the shortcut didn't start clicking
+• In Chrome, the popup says that background tabs are slowed down
 
 ## What's new in 2.1.1
 

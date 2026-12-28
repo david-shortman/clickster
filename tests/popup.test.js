@@ -82,6 +82,50 @@ describe("clickster popup", () => {
     expect(hidden("empty-state")).toBe(true);
   });
 
+  it("warns about background tabs while running, in Chrome only", () => {
+    emitState({ enabled: true, targets: [makeTarget()] });
+    expect(hidden("background-note")).toBe(true);
+
+    let listener;
+    delete window.browser;
+    globalThis.chrome = {
+      runtime: {
+        lastError: null,
+        sendMessage: vi.fn(),
+        onMessage: { addListener: (l) => (listener = l) },
+      },
+      tabs: { query: vi.fn(), sendMessage: vi.fn() },
+    };
+    try {
+      document.body.innerHTML = readPopupHtml();
+      loadScript("popup/popup.js");
+      const emit = (enabled) =>
+        listener({ clicksterState: { enabled, targets: [makeTarget()] } });
+      emit(true);
+      expect(hidden("background-note")).toBe(false);
+      emit(false);
+      expect(hidden("background-note")).toBe(true);
+    } finally {
+      delete globalThis.chrome;
+    }
+  });
+
+  it("says why it stopped after a reload", () => {
+    emitState({ enabled: false, stoppedByReload: true, targets: [makeTarget()] });
+    expect(hidden("reload-note")).toBe(false);
+    emitState({ enabled: true, stoppedByReload: false, targets: [makeTarget()] });
+    expect(hidden("reload-note")).toBe(true);
+  });
+
+  it("offers the next row only where there is one", () => {
+    emitState({ enabled: false, targets: [makeTarget({ hasNextAlike: true, id: 3 })] });
+    const alike = document.querySelector(".alike");
+    expect(alike.classList.contains("hidden")).toBe(false);
+    alike.querySelector("input").click();
+    emitState({ enabled: false, targets: [makeTarget({ id: 4 })] });
+    expect(document.querySelector(".alike").classList.contains("hidden")).toBe(true);
+  });
+
   it("doesn't count down while stopped, and says 1 click", () => {
     emitState({
       enabled: false,

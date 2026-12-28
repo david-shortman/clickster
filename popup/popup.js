@@ -259,7 +259,23 @@ function buildRow(target) {
     goneLabel
   );
 
-  row.append(head, stats, freq, limits);
+  // Only for a button in a list whose rows have their own ids.
+  const alike = document.createElement("label");
+  alike.className = "alike hidden";
+  alike.title =
+    "When this one is gone, click the same button in the next row down";
+  const alikeInput = document.createElement("input");
+  alikeInput.type = "checkbox";
+  alikeInput.className = "alike-input";
+  alikeInput.addEventListener("change", () =>
+    send({ setTargetLimits: { id: target.id, nextAlike: alikeInput.checked } })
+  );
+  alike.append(
+    alikeInput,
+    document.createTextNode("then the next one like it in the list")
+  );
+
+  row.append(head, stats, freq, limits, alike);
   return row;
 }
 
@@ -312,6 +328,8 @@ function updateRow(row, target, state) {
     maxInput.value = target.maxClicks || "";
   }
   row.querySelector(".gone-input").checked = !!target.stopWhenGone;
+  row.querySelector(".alike").classList.toggle("hidden", !target.hasNextAlike);
+  row.querySelector(".alike-input").checked = !!target.nextAlike;
 }
 
 function renderState(state) {
@@ -330,6 +348,19 @@ function renderState(state) {
     .getElementById("sequence-row")
     .classList.toggle("hidden", !state.canSequence);
   sequenceToggle.checked = !!state.sequence;
+
+  document
+    .getElementById("reload-note")
+    .classList.toggle(
+      "hidden",
+      !state.stoppedByReload || state.enabled || !hasTargets
+    );
+
+  // Measured in December 2026 (PLAN.md): Chrome wakes a hidden tab only once a
+  // minute after a while. Firefox kept full pace, so it isn't said there.
+  document
+    .getElementById("background-note")
+    .classList.toggle("hidden", !isChrome || !state.enabled);
 
   // Reflect the stored default rate, but don't clobber the field mid-edit.
   if (
@@ -367,10 +398,12 @@ function renderMerged() {
     defaultIntervalSeconds: null,
     sequence: false,
     canSequence: false,
+    stoppedByReload: false,
     targets: [],
   };
   for (const [, v] of fresh) {
     if (v.state.enabled) merged.enabled = true;
+    if (v.state.stoppedByReload) merged.stoppedByReload = true;
     if (
       merged.defaultIntervalSeconds == null &&
       v.state.defaultIntervalSeconds != null
@@ -396,6 +429,12 @@ browser.runtime.onMessage.addListener(function (message, sender) {
     renderMerged();
   }
 });
+
+const wakeMessage = { clicksterWake: true };
+if (testTabId !== null) wakeMessage.tabId = Number(testTabId);
+Promise.resolve()
+  .then(() => sendRuntime(wakeMessage))
+  .catch(() => {});
 
 send("GET_STATE");
 // Poll often enough that the tenths-of-a-second countdown moves smoothly.

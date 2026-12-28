@@ -91,9 +91,21 @@ func nap(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)
     check(await presses(web) == stopped, "the shortcut stops")
     toggle(); await nap(1.8)
     check(await presses(web) > stopped, "the shortcut starts")
+    web.reload(); await nap(3)
     if mode == "grant" {
-      web.reload(); await nap(3)
       check(await presses(web) > 0, "it carries on after a reload")
+    } else {
+      // Only this page was ever allowed, so a reload ends Clickster's access
+      // until the next toolbar click or shortcut.
+      check(await presses(web) == 0, "it stops after a reload without all-sites access")
+      ctx.action(for: tab)?.closePopup(); host.popup = nil; await nap(0.5)
+      ctx.performAction(for: tab); await nap(1.5)
+      check((await js(host.popup, "document.getElementById('targets-list').innerText")).contains("Refresh"), "the popup still lists the target after a reload")
+      check((await js(host.popup, "document.body.innerText")).contains("page reloaded"), "the popup says why it stopped")
+      check(await presses(web) == 0, "opening the popup doesn't start clicking")
+      web.reload(); await nap(1.5)
+      toggle(); await nap(2.5)
+      check(await presses(web) > 0, "after a reload the shortcut starts it")
     }
     for e in ctx.errors { say("context error: \(e as NSError) \((e as NSError).userInfo)") }
   } catch { check(false, "\(error)") }
