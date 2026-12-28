@@ -1,6 +1,6 @@
 {
   "name": "clickster",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "private": true,
   "description": "Dev tooling for the Clickster web extension. The extension itself is plain JS with no build step.",
   "scripts": {

@@ -1,4 +1,4 @@
-# Store listing, 2.1.0
+# Store listing, 2.1.1
 
 **Name:** Clickster
 **Subtitle (App Store, 30 max):** Auto-click any web page
@@ -34,6 +34,10 @@ PRIVATE
 No account, no analytics, no server. Your targets stay on your device. Open source.
 
 Some sites don't allow automated clicking. Check their rules first. Clickster works on web pages only, not desktop apps.
+
+## What's new in 2.1.1
+
+• Fixed: in a list where each row has its own id, Clickster could go on to click the last row left, even though you picked a different one
 
 ## What's new in 2.1.0
 
